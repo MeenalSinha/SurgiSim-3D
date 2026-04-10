@@ -1,0 +1,29 @@
+{
+  "safe_approach_templates": {
+      "liver": [
+          "Consider anterior approach through the hepatic parenchyma medial to the falciform ligament",
+          "Approach from the inferior surface, avoiding the hepatic hilum",
+          "Use ultrasound-guided portal mapping to identify a safe trajectory",
+          "Consider laparoscopic access via the left lobe for improved visualization"
+      ],
+      "brain": [
+          "Re-route approach through the sulcal corridor to minimize cortical disruption",
+          "Consider stereotactic frame-based approach with sub-centimeter precision targeting",
+          "Awake craniotomy may allow real-time eloquent area mapping",
+          "Intraoperative MRI-guided navigation recommended for deep lesion access"
+      ],
+      "kidney": [
+          "Retroperitoneal approach offers better vessel control and reduced organ mobilization",
+          "Robotic-assisted partial nephrectomy allows superior precision near the hilum",
+          "Consider percutaneous approach for collecting system access"
+      ]
+  },
+  "structure_explanations": {
+      "artery": "Arteries carry oxygenated blood under high pressure. Inadvertent injury causes rapid, life-threatening hemorrhage.",
+      "major_vessel": "Major vessels carry large volumes of blood. Injury results in catastrophic, potentially fatal blood loss within minutes.",
+      "vein": "Venous injury causes sustained blood loss and risk of air embolism.",
+      "nerve": "Nerve injury may cause permanent sensory or motor deficits that cannot be surgically reversed.",
+      "nerve_region": "Neural tissue damage in eloquent cortex causes irreversible functional deficits.",
+      "duct": "Ductal injury leads to chemical peritonitis, biliary leak, or urinary fistula requiring complex reoperation."
+  }
+}

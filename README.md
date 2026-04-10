@@ -1,0 +1,123 @@
+# SurgiSim-3D: Pre-Operative Surgical AI Simulator
+
+![SurgiSim-3D Banner](https://images.unsplash.com/photo-1576086213369-97a306d36557?auto=format&fit=crop&q=80&w=1200&h=400)
+
+> **Autonomous Multi-Agent Decision Support for Complex Surgical Intervention.**
+
+SurgiSim-3D is a state-of-the-art surgical simulation platform that leverages a **7-Agent Multi-Agent System (MAS)** to provide real-time risk analysis, compliance validation, and explainable AI reasoning during pre-operative planning.
+
+---
+
+## 🌟 Vision
+
+Acting as an "Intelligent Flight Simulator for Surgeons," SurgiSim-3D transforms static patient scans into an interactive, AI-governed workspace. Every action is scrutinized by a specialized council of agents, ensuring maximum patient safety and procedural optimization.
+
+## 🚀 Key Features
+
+- **7-Agent Multi-Agent Loop**: Sequential pipeline for processing, analysis, and auditing.
+- **Real-Time 3D Interaction**: Interactive organ visualization using Three.js and React Three Fiber.
+- **Smart Risk Profiling**: Distance-weighted anatomical risk scoring powered by patient-specific metrics.
+- **Autonomous Compliance**: Hardened safety guardrails (BLOCKED/FLAGGED/APPROVED).
+- **Explainable AI (XAI)**: Detailed reasoning chains explaining *why* an action is risky.
+- **Audit Traceability**: Immutable session logs persisted to an asynchronous database.
+- **Production-Ready Core**: JWT Auth, Rate Limiting, Session Management, and Structured Logging.
+
+---
+
+## 🏗️ Multi-Agent Architecture
+
+The system operates on a coordinated loop where specialized agents pass state through a shared context:
+
+1.  **Input Agent**: Normalizes multi-modal patient data and computes baseline risk.
+2.  **Anatomy Agent**: Maps critical anatomical zones (arteries, nerves, ducts).
+3.  **Simulation Agent**: Captures precision coordinates from the 3D viewport.
+4.  **Risk Analysis Agent**: Performs Euclidean distance-based collision and risk modeling.
+5.  **Compliance Agent**: Evaluates actions against a prioritized rule engine.
+6.  **Explainability Agent**: Generates human-readable alternatives and reasoning.
+7.  **Audit Agent**: Finalizes decision logs for clinical review.
+
+---
+
+## 🛠️ Quick Start
+
+### 🐳 Using Docker (Recommended)
+```bash
+docker-compose up --build
+```
+- **Frontend**: [http://localhost](http://localhost)
+- **Backend**: [http://localhost:8000](http://localhost:8000)
+- **API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+
+### 💻 Manual Setup
+For local development, use our automated launcher:
+- **Windows**: `start.bat`
+- **Linux/Mac**: `chmod +x start.sh && ./start.sh`
+
+---
+
+## 📖 Documentation Index
+
+- [**Setup Guide**](docs/SETUP.md): Detailed installation and configuration instructions.
+- [**Architecture Overview**](docs/ARCHITECTURE.md): Deep dive into the agent pipeline and system design.
+- [**API Reference**](docs/API.md): Comprehensive documentation for all endpoints.
+- [**Deployment Guide**](docs/DEPLOYMENT.md): Production deployment and environment variables.
+- [**Contributing**](CONTRIBUTING.md): How to contribute to SurgiSim-3D.
+
+---
+
+## 📂 Project Structure
+
+```text
+surgisim-3d/
+├── backend/                # FastAPI Application
+│   ├── agents/             # The 7-Agent Council
+│   ├── api/                # Auth & Auth logic
+│   ├── core/               # DB, Logging, & State
+│   ├── data/               # Patient & Seeding data
+│   └── middleware/         # Security & Tracing
+├── frontend/               # React (Vite) Application
+│   ├── src/
+│   │   ├── components/     # UI & 3D Components
+│   │   └── utils/          # API & Helpers
+├── docs/                   # Detailed Technical Docs
+│   ├── API.md              # Route Reference
+│   ├── ARCHITECTURE.md     # Agent Design
+│   ├── DEPLOYMENT.md       # Production Guide
+│   └── SETUP.md            # Local Installation
+├── CHANGELOG.md            # Version History
+├── CONTRIBUTING.md         # Guidelines for Devs
+└── README.md               # Entry Point
+```
+
+---
+
+## 🛡️ Compliance & Safety
+
+SurgiSim-3D implements a tiered compliance system:
+
+| Status | Meaning | Action Taken |
+| :--- | :--- | :--- |
+| **BLOCKED** | Critical safety violation | Simulation prevents action, highlights risk zone |
+| **FLAGGED** | High-risk area | Warning issued, requires confirmation |
+| **APPROVED** | Safe corridor | Action logged as standard procedure |
+
+---
+
+## 🧪 Tech Stack
+
+- **Frontend**: React 18, Vite, Three.js, Tailwind CSS, Axios.
+- **Backend**: Python 3.11+, FastAPI, Pydantic v2.
+- **Database**: Async SQLite (aiosqlite) with SQLAlchemy.
+- **DevOps**: Docker, Docker Compose, GitHub Actions.
+
+---
+
+## ⚖️ Disclaimer
+
+SurgiSim-3D is a research prototype designed for architectural demonstration. It uses synthetic anatomical data and Rule-Based AI logic. **It is not intended for clinical use, medical training, or actual surgical decision support.**
+
+---
+
+<p align="center">
+  Built with ❤️ by the SurgiSim Engineering Team
+</p>

@@ -1,0 +1,65 @@
+{
+  "liver": {
+    "zones": [
+      {
+        "id": "portal_vein",
+        "name": "Portal Vein",
+        "type": "major_vessel",
+        "center": {"x": 0.1, "y": 0.2, "z": 0.0},
+        "radius": 0.22,
+        "criticality": "critical",
+        "consequence": "Massive hemorrhage - life threatening"
+      },
+      {
+        "id": "hepatic_artery",
+        "name": "Hepatic Artery",
+        "type": "artery",
+        "center": {"x": -0.15, "y": 0.25, "z": 0.05},
+        "radius": 0.18,
+        "criticality": "critical",
+        "consequence": "Arterial bleeding - immediate intervention required"
+      }
+    ],
+    "corridors": [
+      {"id": "sc_1", "approach": "anterior_left", "clearance": 0.4, "recommended": true},
+      {"id": "sc_2", "approach": "lateral_right", "clearance": 0.3, "recommended": false},
+      {"id": "sc_3", "approach": "posterior_inferior", "clearance": 0.25, "recommended": false}
+    ],
+    "layers": ["capsule", "parenchyma", "periportal", "central_zone"]
+  },
+  "brain": {
+    "zones": [
+      {
+        "id": "motor_cortex",
+        "name": "Motor Cortex",
+        "type": "nerve_region",
+        "center": {"x": 0.0, "y": 0.5, "z": 0.2},
+        "radius": 0.25,
+        "criticality": "critical",
+        "consequence": "Permanent motor deficit - paralysis risk"
+      }
+    ],
+    "corridors": [
+      {"id": "sc_1", "approach": "transcortical_frontal", "clearance": 0.3, "recommended": true},
+      {"id": "sc_2", "approach": "interhemispheric", "clearance": 0.2, "recommended": false}
+    ],
+    "layers": ["dura", "arachnoid", "cortex", "white_matter", "deep_nuclei"]
+  },
+  "kidney": {
+    "zones": [
+      {
+        "id": "renal_artery",
+        "name": "Renal Artery",
+        "type": "artery",
+        "center": {"x": 0.0, "y": 0.0, "z": 0.3},
+        "radius": 0.18,
+        "criticality": "critical",
+        "consequence": "Renal ischemia - organ loss"
+      }
+    ],
+    "corridors": [
+      {"id": "sc_1", "approach": "retroperitoneal", "clearance": 0.35, "recommended": true}
+    ],
+    "layers": ["capsule", "cortex", "medulla", "pelvis"]
+  }
+}

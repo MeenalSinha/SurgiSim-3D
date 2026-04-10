@@ -1,0 +1,7 @@
+{
+  "patient_id": "DEMO-001",
+  "age": 54,
+  "organ": "liver",
+  "comorbidities": ["hypertension", "mild_anemia"],
+  "scan_metadata": {"resolution": "1.5mm", "modality": "CT"}
+}

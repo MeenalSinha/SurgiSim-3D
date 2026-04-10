@@ -1,0 +1,14 @@
+{
+  "criticality_weights": {
+      "critical": 1.0,
+      "high": 0.7,
+      "moderate": 0.4,
+      "low": 0.15
+  },
+  "risk_thresholds": {
+      "safe": [0.00, 0.20],
+      "moderate": [0.20, 0.50],
+      "high": [0.50, 0.75],
+      "critical": [0.75, 1.01]
+  }
+}

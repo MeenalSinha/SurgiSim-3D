@@ -1,0 +1,65 @@
+[
+  {
+      "rule_id": "CR-001",
+      "name": "Critical Structure Penetration",
+      "method_name": "_r001",
+      "status": "BLOCKED",
+      "severity": "CRITICAL",
+      "message": "Action penetrates a critical anatomical structure. This action is blocked.",
+      "guideline": "WHO Surgical Safety Checklist — Mandatory stop criterion"
+  },
+  {
+      "rule_id": "CR-002",
+      "name": "Catastrophic Risk Threshold",
+      "method_name": "_r002",
+      "status": "BLOCKED",
+      "severity": "CRITICAL",
+      "message": "Risk score exceeds catastrophic threshold (0.85). Action blocked by safety guardrail.",
+      "guideline": "AORN Perioperative Standards — Maximum allowable risk"
+  },
+  {
+      "rule_id": "CR-003",
+      "name": "High Risk Arterial Proximity",
+      "method_name": "_r003",
+      "status": "FLAGGED",
+      "severity": "HIGH",
+      "message": "Incision within 40% of arterial diameter. Proceed only with extreme caution.",
+      "guideline": "ASA Practice Guidelines — Vascular proximity alert"
+  },
+  {
+      "rule_id": "CR-004",
+      "name": "High Overall Risk",
+      "method_name": "_r004",
+      "status": "FLAGGED",
+      "severity": "HIGH",
+      "message": "Risk score indicates high probability of surgical complication. Surgeon review required.",
+      "guideline": "Joint Commission Safety Standards — High risk notification"
+  },
+  {
+      "rule_id": "CR-005",
+      "name": "Nerve Region Proximity",
+      "method_name": "_r005",
+      "status": "FLAGGED",
+      "severity": "MODERATE",
+      "message": "Action in proximity to neural structures. Neurophysiological monitoring recommended.",
+      "guideline": "AANS Neurosurgical Guidelines — Neural monitoring protocol"
+  },
+  {
+      "rule_id": "CR-006",
+      "name": "Moderate Risk Notification",
+      "method_name": "_r006",
+      "status": "ADVISORY",
+      "severity": "MODERATE",
+      "message": "Moderate risk detected. Proceed with standard precautions and team confirmation.",
+      "guideline": "Standard surgical protocol — Team awareness"
+  },
+  {
+      "rule_id": "CR-007",
+      "name": "Safe Action Confirmation",
+      "method_name": "_r007",
+      "status": "APPROVED",
+      "severity": "LOW",
+      "message": "Action is within safe parameters. Proceed.",
+      "guideline": "Standard surgical protocol — Normal operation"
+  }
+]

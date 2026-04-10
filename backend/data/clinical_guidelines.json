@@ -1,0 +1,27 @@
+{
+  "organ_defaults": {
+    "liver": {
+      "dimensions": {"width": 2.8, "height": 1.6, "depth": 2.2},
+      "base_risk_multiplier": 1.0,
+      "vascular_density": "high"
+    },
+    "brain": {
+      "dimensions": {"width": 1.4, "height": 1.6, "depth": 1.8},
+      "base_risk_multiplier": 1.8,
+      "vascular_density": "very_high"
+    },
+    "kidney": {
+      "dimensions": {"width": 1.0, "height": 1.8, "depth": 0.8},
+      "base_risk_multiplier": 1.2,
+      "vascular_density": "medium"
+    }
+  },
+  "comorbidity_weights": {
+    "hypertension": 0.15,
+    "diabetes": 0.2,
+    "mild_anemia": 0.1,
+    "anticoagulant_therapy": 0.35,
+    "obesity": 0.12,
+    "renal_failure": 0.25
+  }
+}

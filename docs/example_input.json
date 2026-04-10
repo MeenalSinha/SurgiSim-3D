@@ -1,0 +1,84 @@
+{
+  "demo_patient": {
+    "patient_id": "DEMO-001",
+    "age": 54,
+    "organ": "liver",
+    "comorbidities": ["hypertension", "mild_anemia"],
+    "scan_metadata": {
+      "resolution": "1.5mm",
+      "modality": "CT",
+      "contrast": "with_contrast",
+      "slices": 320
+    }
+  },
+
+  "high_risk_patient": {
+    "patient_id": "PT-HIGH-001",
+    "age": 71,
+    "organ": "liver",
+    "comorbidities": ["hypertension", "diabetes", "anticoagulant_therapy", "mild_anemia"],
+    "scan_metadata": {
+      "resolution": "1.0mm",
+      "modality": "MRI",
+      "contrast": "gadolinium",
+      "slices": 480
+    }
+  },
+
+  "brain_patient": {
+    "patient_id": "PT-BRAIN-001",
+    "age": 43,
+    "organ": "brain",
+    "comorbidities": [],
+    "scan_metadata": {
+      "resolution": "0.8mm",
+      "modality": "MRI",
+      "protocol": "FLAIR_T1_T2",
+      "slices": 600
+    }
+  },
+
+  "kidney_patient": {
+    "patient_id": "PT-KID-001",
+    "age": 58,
+    "organ": "kidney",
+    "comorbidities": ["renal_failure", "hypertension"],
+    "scan_metadata": {
+      "resolution": "1.2mm",
+      "modality": "CT",
+      "contrast": "non_contrast",
+      "slices": 280
+    }
+  },
+
+  "example_simulate_requests": [
+    {
+      "description": "Safe zone incision (expected: APPROVED)",
+      "x": -0.8,
+      "y": -0.5,
+      "z": -0.5,
+      "action_type": "incision"
+    },
+    {
+      "description": "Near portal vein (expected: FLAGGED)",
+      "x": 0.15,
+      "y": 0.22,
+      "z": 0.05,
+      "action_type": "incision"
+    },
+    {
+      "description": "Direct arterial hit (expected: BLOCKED)",
+      "x": -0.15,
+      "y": 0.25,
+      "z": 0.05,
+      "action_type": "incision"
+    },
+    {
+      "description": "IVC proximity (expected: BLOCKED)",
+      "x": 0.55,
+      "y": 0.0,
+      "z": 0.0,
+      "action_type": "incision"
+    }
+  ]
+}
