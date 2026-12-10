@@ -56,7 +56,7 @@ class Settings(BaseSettings):
 
     # Security / Auth / Rate Limiting (Phase 12)
     jwt_secret: Optional[SecretStr] = None
-    jwt_algorithm: Literal["HS256", "RS256", "EdDSA"] = "HS256"
+    jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_issuer: str = "surgisim-rt"
     jwt_audience: str = "surgisim-rt-api"
     access_token_expire_minutes: int = Field(default=60, ge=1, le=1440)
@@ -65,7 +65,9 @@ class Settings(BaseSettings):
     rate_limit_login_per_min: int = Field(default=15, ge=1, le=1000)
     rate_limit_simulate_per_min: int = Field(default=60, ge=1, le=5000)
     rate_limit_report_per_min: int = Field(default=30, ge=1, le=1000)
+    rate_limit_max_buckets: int = Field(default=10000, ge=100, le=1000000)
     trust_proxy_headers: bool = False
+    trusted_proxy_ips: str = "127.0.0.1,::1"
 
     @field_validator("database_url")
     @classmethod

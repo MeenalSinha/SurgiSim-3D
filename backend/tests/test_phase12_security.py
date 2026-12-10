@@ -120,3 +120,52 @@ async def test_rbac_deactivation_rate_limit_and_security_headers(tmp_path, monke
                     got_429 = True
                     break
             assert got_429 is True
+
+
+@pytest.mark.asyncio
+async def test_last_admin_protection_and_bounded_rate_limiter(tmp_path, monkeypatch):
+    from middleware.rate_limit import RateLimitMiddleware
+    from core.config import Settings
+
+    # Unsupported JWT algorithm rejected at config validation
+    with pytest.raises(Exception):
+        Settings(jwt_algorithm="RS256")
+
+    # Bounded rate limiter evicts old buckets cleanly
+    rl = RateLimitMiddleware(app=lambda s, r, se: None, max_buckets=20, trust_proxy_headers=False)
+    for i in range(50):
+        scope = {"type": "http", "path": "/v1/token", "client": (f"10.0.0.{i}", 12345), "headers": [(b"x-forwarded-for", b"1.2.3.4")]}
+        assert rl._get_ip(scope) == f"10.0.0.{i}"
+        rl._evict_if_needed(0.0)
+        rl._buckets[f"/v1/token:10.0.0.{i}"] = type("B", (), {"count": 1, "window_start": 0.0})()
+    assert rl.bucket_count() <= 20
+
+    from httpx import ASGITransport, AsyncClient
+    import importlib
+
+    db_file = tmp_path / "p12_admin_guard.db"
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("QNX_BRIDGE_ENABLED", "false")
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "StrongAdminPassword!123")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_file.as_posix()}")
+    reset_settings_cache()
+
+    import main as main_mod
+    importlib.reload(main_mod)
+    app = main_mod.app
+    async with main_mod.lifespan(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            adm_tok = (
+                await client.post("/v1/token", data={"username": "admin", "password": "StrongAdminPassword!123"})
+            ).json()["access_token"]
+            adm_hdr = {"Authorization": f"Bearer {adm_tok}"}
+
+            # Admin cannot deactivate themselves or the last active admin
+            r_self = await client.patch("/v1/admin/users/admin/status", json={"is_active": False}, headers=adm_hdr)
+            assert r_self.status_code == 409
+
+            # Security headers present; HSTS absent in development HTTP mode
+            r_root = await client.get("/")
+            assert r_root.headers.get("content-security-policy") == "default-src 'self'; frame-ancestors 'none'"
+            assert "strict-transport-security" not in r_root.headers

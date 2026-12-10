@@ -365,6 +365,20 @@ class AuditRepository:
             )
         ).scalars().all()
 
+        missing_links: list[str] = []
+        if action_obj is None:
+            missing_links.append("proposed_action")
+        if analytical_obj is None:
+            missing_links.append("analytical_assessment")
+        if qnx_dec is None:
+            missing_links.append("qnx_decision")
+        if arb_obj is None:
+            missing_links.append("final_arbitration")
+        if len(events) == 0:
+            missing_links.append("audit_events")
+        if len(sys_events) == 0:
+            missing_links.append("system_events")
+
         return {
             "correlation_id": correlation_id,
             "session": {
@@ -423,7 +437,9 @@ class AuditRepository:
                 }
                 for se in sys_events
             ],
-            "chain_complete": all([action_obj is not None, analytical_obj is not None, qnx_dec is not None, arb_obj is not None, len(events) > 0]),
+            "chain_complete": len(missing_links) == 0,
+            "partial_trace": len(missing_links) > 0,
+            "missing_links": missing_links,
         }
 
 

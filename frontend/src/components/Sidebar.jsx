@@ -37,8 +37,9 @@ function SectionLabel({ children }) {
   )
 }
 
-export default function Sidebar({ patientData, anatomyModel }) {
+export default function Sidebar({ patientData, anatomyModel, lastResult }) {
   const riskProfile = patientData?.patient_risk_profile
+  const hasLastExecution = Boolean(lastResult?.compliance_status)
 
   return (
     <div className="w-56 flex-shrink-0 flex flex-col border-r border-slate-200 bg-white overflow-y-auto">
@@ -128,8 +129,12 @@ export default function Sidebar({ patientData, anatomyModel }) {
         </div>
 
         <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-full bg-green-500" />
-          <span className="text-xs text-slate-400">All agents online</span>
+          <div className={`w-2 h-2 rounded-full ${hasLastExecution ? 'bg-blue-600' : 'bg-slate-400'}`} />
+          <span className="text-xs text-slate-500">
+            {hasLastExecution
+              ? `Last pipeline run: ${lastResult.compliance_status}`
+              : '7-agent pipeline (awaiting action)'}
+          </span>
         </div>
 
         <div className="mt-3 p-2.5 bg-blue-50 border border-blue-100 rounded text-xs text-blue-800 leading-relaxed">

@@ -1,16 +1,32 @@
 """
 Request ID middleware — pure ASGI, no starlette import required.
-Attaches a unique X-Request-ID to every request and response.
-Stores the ID in a ContextVar accessible anywhere in the call stack.
+Validates incoming X-Request-ID against strict safe-character rules to prevent
+log injection and truncation, or generates a full 128-bit UUIDv4 hex identifier.
 """
-import uuid
+from __future__ import annotations
+
 from contextvars import ContextVar
+import re
+import uuid
 
 request_id_var: ContextVar[str] = ContextVar("request_id", default="—")
+
+_VALID_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 
 def get_request_id() -> str:
     return request_id_var.get()
+
+
+def sanitize_or_generate_request_id(raw_value: bytes | None) -> str:
+    if raw_value is not None:
+        try:
+            decoded = raw_value.decode("ascii").strip()
+            if _VALID_REQUEST_ID_RE.fullmatch(decoded):
+                return decoded
+        except UnicodeDecodeError:
+            pass
+    return uuid.uuid4().hex
 
 
 class RequestIDMiddleware:
@@ -24,17 +40,15 @@ class RequestIDMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # Extract or generate request ID
-        req_id = "—"
+        raw_header: bytes | None = None
         for name, value in scope.get("headers", []):
             if name.lower() == b"x-request-id":
-                req_id = value.decode()
+                raw_header = value
                 break
-        if req_id == "—":
-            req_id = str(uuid.uuid4())[:8].upper()
+        req_id = sanitize_or_generate_request_id(raw_header)
 
         token = request_id_var.set(req_id)
-        req_id_bytes = req_id.encode()
+        req_id_bytes = req_id.encode("ascii")
 
         async def send_with_header(message):
             if message["type"] == "http.response.start":

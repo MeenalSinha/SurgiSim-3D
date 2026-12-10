@@ -42,12 +42,19 @@ async def seed_production_data(settings: Settings | None = None) -> bool:
         )
 
     hashed = get_password_hash(raw_pwd)
-    await create_user(
-        username=username,
-        hashed_password=hashed,
-        full_name="System Administrator",
-        role="admin",
-    )
+    try:
+        await create_user(
+            username=username,
+            hashed_password=hashed,
+            full_name="System Administrator",
+            role="admin",
+        )
+    except Exception:
+        # Handle concurrent bootstrap race idempotently if another worker inserted first
+        if await get_user(username):
+            logger.info("Admin bootstrap skipped after concurrent insert.")
+            return False
+        raise
     logger.info("Initial administrator account provisioned via explicit bootstrap secret.")
     return True
 

@@ -14,12 +14,17 @@ export function getZoneDisplayRadius(zone) {
 }
 
 export function getOrganDimensions(anatomyModel) {
-  const dims = anatomyModel?.dimensions || {}
-  return {
-    width: Number.isFinite(Number(dims.width)) ? Number(dims.width) : 2.8,
-    height: Number.isFinite(Number(dims.height)) ? Number(dims.height) : 1.44,
-    depth: Number.isFinite(Number(dims.depth)) ? Number(dims.depth) : 2.1,
+  const dims = anatomyModel?.dimensions
+  if (!dims || typeof dims !== 'object') {
+    return null
   }
+  const w = Number(dims.width)
+  const h = Number(dims.height)
+  const d = Number(dims.depth)
+  if (!Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(d) || w <= 0 || h <= 0 || d <= 0) {
+    return null
+  }
+  return { width: w, height: h, depth: d }
 }
 
 export function formatPoint3D(pt) {

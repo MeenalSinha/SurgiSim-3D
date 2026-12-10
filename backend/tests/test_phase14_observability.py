@@ -87,3 +87,67 @@ async def test_correlation_reconstruction_durable_report_and_deep_health(tmp_pat
             r_down = await client.get("/v1/health")
             assert r_down.status_code == 503
             assert r_down.json()["status"] == "unhealthy"
+
+
+@pytest.mark.asyncio
+async def test_request_id_sanitization_system_events_immutability_and_partial_trace(tmp_path, monkeypatch):
+    from httpx import ASGITransport, AsyncClient
+    import importlib
+    from sqlalchemy import text
+    from core.config import get_settings
+    from core.database import get_db_manager
+
+    db_file = tmp_path / "p14_obs_audit.db"
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("QNX_BRIDGE_ENABLED", "false")
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "ObsStrongPassword!123")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_file.as_posix()}")
+    get_settings.cache_clear()
+
+    import main as main_mod
+    importlib.reload(main_mod)
+    app = main_mod.app
+
+    async with main_mod.lifespan(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # Malformed / log-injection X-Request-ID is replaced with a safe 32-char UUIDv4 hex
+            r_bad_id = await client.get("/v1/health/live", headers={"X-Request-ID": "bad\nid;drop"})
+            assert r_bad_id.status_code == 200
+            returned_id = r_bad_id.headers.get("x-request-id", "")
+            assert len(returned_id) == 32 and returned_id.isalnum()
+
+            # Valid X-Request-ID is preserved
+            r_good_id = await client.get("/v1/health/live", headers={"X-Request-ID": "req-valid-12345"})
+            assert r_good_id.headers.get("x-request-id") == "req-valid-12345"
+
+            adm_tok = (
+                await client.post("/v1/token", data={"username": "admin", "password": "ObsStrongPassword!123"})
+            ).json()["access_token"]
+            adm_hdr = {"Authorization": f"Bearer {adm_tok}"}
+
+            # system_events table rejects UPDATE and DELETE at the database trigger level
+            mgr = get_db_manager()
+            async with mgr.session() as sess:
+                await sess.execute(
+                    text(
+                        "INSERT INTO system_events (id, source, severity, event_type, correlation_id, actor_username, details, created_at) "
+                        "VALUES ('se-imm-1', 'test', 'INFO', 'PARTIAL_ONLY', 'corr-partial-only', 'admin', '{}', '2026-12-10T00:00:00Z')"
+                    )
+                )
+                await sess.commit()
+
+            with pytest.raises(Exception):
+                async with mgr.session() as sess:
+                    await sess.execute(text("UPDATE system_events SET severity='ERROR' WHERE id='se-imm-1'"))
+            with pytest.raises(Exception):
+                async with mgr.session() as sess:
+                    await sess.execute(text("DELETE FROM system_events WHERE id='se-imm-1'"))
+
+            # Partial trace reconstruction reports explicit missing_links
+            r_partial = await client.get("/v1/audit/reconstruct/corr-partial-only", headers=adm_hdr)
+            assert r_partial.status_code == 200
+            pdata = r_partial.json()
+            assert pdata["chain_complete"] is False
+            assert pdata["partial_trace"] is True
+            assert "proposed_action" in pdata["missing_links"]

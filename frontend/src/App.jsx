@@ -21,6 +21,7 @@ export default function App() {
 
   const [sessions, setSessions] = useState([])
   const [organs, setOrgans] = useState([])
+  const [organsError, setOrgansError] = useState(null)
   const [activeSessionId, setActiveSessionId] = useState(null)
 
   const [patientData, setPatientData] = useState(null)
@@ -40,6 +41,7 @@ export default function App() {
 
   const pendingRef = useRef(false)
   const activeSessionRef = useRef(null)
+  const requestGenRef = useRef(0)
 
   const clearSessionState = useCallback(() => {
     setPatientData(null)
@@ -52,9 +54,12 @@ export default function App() {
   }, [])
 
   const handleLogout = useCallback(() => {
+    requestGenRef.current += 1
     setStoredToken(null)
     setUser(null)
     setSessions([])
+    setOrgans([])
+    setOrgansError(null)
     setActiveSessionId(null)
     activeSessionRef.current = null
     clearSessionState()
@@ -66,13 +71,16 @@ export default function App() {
   }, [handleLogout])
 
   const loadWorkspaceData = useCallback(async (preferredSessionId = null) => {
+    const gen = ++requestGenRef.current
     const [healthRes, organsRes, sessRes] = await Promise.all([
       surgisimAPI.healthCheck().catch((e) => ({ data: { status: 'unhealthy', error: e.message } })),
-      surgisimAPI.listOrgans().catch(() => ({ data: { organs: [] } })),
+      surgisimAPI.listOrgans().then((r) => ({ ...r, failed: false })).catch((e) => ({ data: { organs: [] }, failed: true, error: e.message })),
       surgisimAPI.listSessions().catch(() => ({ data: { sessions: [] } })),
     ])
+    if (requestGenRef.current !== gen) return
     setHealthData(healthRes.data)
     setOrgans(organsRes.data?.organs || [])
+    setOrgansError(organsRes.failed ? `Failed to load organ catalog: ${organsRes.error || 'unknown error'}` : null)
     const list = sessRes.data?.sessions || []
     setSessions(list)
 
@@ -84,7 +92,7 @@ export default function App() {
         surgisimAPI.getSession(targetId),
         surgisimAPI.getAuditLog(targetId),
       ])
-      if (activeSessionRef.current === targetId) {
+      if (requestGenRef.current === gen && activeSessionRef.current === targetId) {
         setPatientData(detRes.data.patient_profile || detRes.data)
         setAnatomyModel(detRes.data.anatomy_model || null)
         setActionCount(detRes.data.action_counter || 0)
@@ -123,6 +131,7 @@ export default function App() {
   }, [loadWorkspaceData])
 
   const handleSelectSession = useCallback(async (sessionId) => {
+    const gen = ++requestGenRef.current
     setLoading(true)
     setError(null)
     clearSessionState()
@@ -133,16 +142,20 @@ export default function App() {
         surgisimAPI.getSession(sessionId),
         surgisimAPI.getAuditLog(sessionId),
       ])
-      if (activeSessionRef.current !== sessionId) return
+      if (requestGenRef.current !== gen || activeSessionRef.current !== sessionId) return
       setPatientData(detRes.data.patient_profile || detRes.data)
       setAnatomyModel(detRes.data.anatomy_model || null)
       setActionCount(detRes.data.action_counter || 0)
       setAuditLog(logRes.data?.entries || [])
       setActiveView('workspace')
     } catch (e) {
-      setError(`Failed to load session ${sessionId}: ${e.message}`)
+      if (requestGenRef.current === gen) {
+        setError(`Failed to load session ${sessionId}: ${e.message}`)
+      }
     } finally {
-      setLoading(false)
+      if (requestGenRef.current === gen) {
+        setLoading(false)
+      }
     }
   }, [clearSessionState])
 
@@ -296,6 +309,7 @@ export default function App() {
           <SessionManager
             sessions={sessions}
             organs={organs}
+            organsError={organsError}
             activeSessionId={activeSessionId}
             canCreate={perms.has('session:create')}
             canDelete={perms.has('session:delete')}

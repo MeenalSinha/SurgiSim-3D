@@ -4,6 +4,7 @@ import App from '../App'
 import LoginView from '../components/LoginView'
 import QnxSafetyBanner from '../components/QnxSafetyBanner'
 import SessionManager from '../components/SessionManager'
+import Sidebar from '../components/Sidebar'
 import ExplanationPanel from '../components/ExplanationPanel'
 import AuditLog from '../components/AuditLog'
 import { getZoneDisplayRadius, getOrganDimensions, formatPoint3D } from '../utils/geometry'
@@ -150,7 +151,48 @@ describe('Phase 13 Frontend & 3D Geometry Suite', () => {
     expect(getZoneDisplayRadius({ radius: 0.6, patient_adjusted_radius: 0.72 })).toBe(0.72)
     expect(getZoneDisplayRadius({ radius: 0.6 })).toBe(0.6)
     expect(getOrganDimensions({ dimensions: { width: 3.1, height: 1.8, depth: 2.0 } }).width).toBe(3.1)
+    expect(getOrganDimensions({})).toBeNull()
     expect(formatPoint3D({ x: 0.123456, y: -1.0, z: 2.0 })).toEqual({ x: 0.1235, y: -1, z: 2 })
     expect(formatPoint3D({ x: Number.NaN, y: 0, z: 0 })).toBeNull()
+  })
+
+  it('QnxSafetyBanner accurately reports DISABLED_BY_CONFIG and FAULT_LATCHED without false green status', () => {
+    const { rerender } = render(
+      <QnxSafetyBanner healthData={{ qnx_bridge: { enabled: false, supervisor_health: 'DISABLED_BY_CONFIG' } }} lastResult={null} />
+    )
+    const banner = screen.getByTestId('qnx-safety-banner')
+    expect(banner).toHaveAttribute('data-qnx-state', 'DISABLED_BY_CONFIG')
+    expect(banner).toHaveTextContent('QNX SAFETY BRIDGE DISABLED BY CONFIGURATION')
+
+    rerender(
+      <QnxSafetyBanner healthData={{ qnx_bridge: { enabled: true, connected: true, supervisor_health: 'FAULT_LATCHED' } }} lastResult={null} />
+    )
+    expect(screen.getByTestId('qnx-safety-banner')).toHaveAttribute('data-qnx-state', 'FAULT_LATCHED')
+  })
+
+  it('SessionManager disables creation when organ catalog is empty or failed', () => {
+    render(
+      <SessionManager
+        sessions={[]}
+        organs={[]}
+        organsError="Failed to load organ catalog"
+        activeSessionId={null}
+        canCreate={true}
+        canDelete={false}
+        onSelectSession={vi.fn()}
+        onCreateSession={vi.fn()}
+        onDeleteSession={vi.fn()}
+        loading={false}
+      />
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed to load organ catalog')
+    expect(screen.getByRole('button', { name: /create session/i })).toBeDisabled()
+    expect(screen.queryByText('Liver')).not.toBeInTheDocument()
+  })
+
+  it('Sidebar does not claim all agents online when idle', () => {
+    render(<Sidebar patientData={null} anatomyModel={null} lastResult={null} />)
+    expect(screen.queryByText(/all agents online/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/awaiting action/i)).toBeInTheDocument()
   })
 })

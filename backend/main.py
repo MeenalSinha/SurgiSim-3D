@@ -136,7 +136,9 @@ app.add_middleware(
     login_limit=_boot_settings.rate_limit_login_per_min,
     simulate_limit=_boot_settings.rate_limit_simulate_per_min,
     report_limit=_boot_settings.rate_limit_report_per_min,
+    max_buckets=_boot_settings.rate_limit_max_buckets,
     trust_proxy_headers=_boot_settings.trust_proxy_headers,
+    trusted_proxies=[p.strip() for p in _boot_settings.trusted_proxy_ips.split(",") if p.strip()],
 )
 app.add_middleware(RequestIDMiddleware)
 app.include_router(auth_router, prefix="/v1")
@@ -150,6 +152,9 @@ async def security_headers_and_log(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+    if _boot_settings.app_env in {"production", "staging"}:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     duration_ms = round((time.monotonic() - start) * 1000, 2)
     log.info(
         "request",
@@ -214,6 +219,11 @@ def root():
     return {"status": "SurgiSim-RT API running", "version": "2.1.0"}
 
 
+@app.get("/v1/health/live", tags=["monitoring"])
+def health_liveness():
+    return {"status": "alive", "liveness": "alive", "request_id": get_request_id()}
+
+
 @app.get("/v1/health", tags=["monitoring"])
 async def health(request: Request):
     db_ok = await check_db_health()
@@ -232,26 +242,36 @@ async def health(request: Request):
             "last_reason_code": bridge.health.last_reason_code,
             "total_requests": bridge.health.total_requests,
             "total_failures": bridge.health.total_failures,
+            "probe_mode": "cached_bridge_state",
         }
         if bridge is not None
-        else {"enabled": False, "mode": "disabled_by_config"}
+        else {
+            "enabled": False,
+            "connected": False,
+            "supervisor_health": "DISABLED_BY_CONFIG",
+            "mode": "disabled_by_config",
+        }
     )
 
-    ready_for_supervised_sim = db_ok and (
-        (not settings.qnx_bridge_enabled)
-        or (bridge is not None and bridge.health.supervisor_health == "HEALTHY")
+    qnx_ready = (not settings.qnx_bridge_enabled) or (
+        bridge is not None and bridge.health.supervisor_health == "HEALTHY"
+    )
+    ready_for_supervised_sim = db_ok and qnx_ready
+    strict_readiness_fail = (not db_ok) or (
+        settings.app_env in {"production", "staging"} and not ready_for_supervised_sim
     )
 
     payload = {
-        "status": "healthy" if db_ok else "unhealthy",
+        "status": "healthy" if ready_for_supervised_sim else "degraded" if db_ok else "unhealthy",
         "liveness": "alive",
         "readiness": "ready" if ready_for_supervised_sim else "degraded",
+        "ready_for_supervised_simulation": ready_for_supervised_sim,
         "database": {"status": "healthy" if db_ok else "unavailable", "dialect": dialect},
         "qnx_bridge": qnx_info,
-        "observability": {"audit_store": "append_only", "system_events": "enabled"},
+        "observability": {"audit_store": "append_only", "system_events": "append_only"},
         "request_id": get_request_id(),
     }
-    if not db_ok:
+    if strict_readiness_fail:
         return JSONResponse(status_code=503, content=payload)
     return payload
 
@@ -500,15 +520,21 @@ async def reconstruct_action(
     correlation_id: str,
     user: UserContext = Depends(require_permission(Permission.AUDIT_READ)),
 ):
+    if not correlation_id or len(correlation_id) > 64 or any(ord(c) < 32 for c in correlation_id):
+        raise HTTPException(status_code=400, detail="Invalid correlation_id format")
     mgr = get_db_manager()
     if mgr is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
     async with mgr.session() as sess:
         svc = SessionService(sess)
         trace = await svc.audits.reconstruct_by_correlation_id(correlation_id)
-        if trace["session"] is None:
+        has_any_events = bool(trace["audit_events"] or trace["system_events"] or trace["action"])
+        if trace["session"] is None and not has_any_events:
             raise HTTPException(status_code=404, detail="Correlation trace not found")
-        if user.role not in {Role.ADMIN, Role.AUDITOR} and trace["session"]["owner_user_id"] != user.user_id:
+        if trace["session"] is None:
+            if user.role not in {Role.ADMIN, Role.AUDITOR}:
+                raise HTTPException(status_code=403, detail="Access denied")
+        elif user.role not in {Role.ADMIN, Role.AUDITOR} and trace["session"]["owner_user_id"] != user.user_id:
             raise HTTPException(status_code=403, detail="Access denied")
         return trace
 
@@ -674,14 +700,22 @@ async def admin_update_user_status(
     req: AdminUserStatusRequest,
     admin: UserContext = Depends(require_permission(Permission.USER_MANAGE)),
 ):
+    if username == admin.username and not req.is_active:
+        raise HTTPException(status_code=409, detail="Cannot deactivate your own administrator account")
     mgr = get_db_manager()
     if mgr is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
     async with mgr.session() as sess:
         svc = SessionService(sess)
-        updated = await svc.users.set_active(username, req.is_active)
-        if updated is None:
+        target = await svc.users.get_by_username(username)
+        if target is None:
             raise HTTPException(status_code=404, detail="User not found")
+        if target.role == "admin" and target.is_active and not req.is_active:
+            all_users = await svc.users.list_all()
+            active_admins = [u for u in all_users if u.role == "admin" and u.is_active]
+            if len(active_admins) <= 1:
+                raise HTTPException(status_code=409, detail="Cannot deactivate the last active administrator")
+        updated = await svc.users.set_active(username, req.is_active)
         await svc.system_events.record(
             source="auth",
             severity="WARNING",

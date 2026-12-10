@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useMemo, Suspense } from 'react'
+import React, { useRef, useState, useCallback, useMemo, useEffect, Suspense } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { OrbitControls, Html } from '@react-three/drei'
 import * as THREE from 'three'
@@ -71,6 +71,7 @@ function LiverMesh({ onClick, loading }) {
     geo.computeVertexNormals()
     return geo
   }, [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh ref={meshRef} geometry={geometry} onClick={onClick} castShadow receiveShadow>
       <meshStandardMaterial color="#c17f5a" roughness={0.55} metalness={0.05} transparent opacity={0.90} />
@@ -115,6 +116,7 @@ function KidneyMesh({ onClick, loading }) {
     geo.computeVertexNormals()
     return geo
   }, [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh ref={meshRef} geometry={geometry} onClick={onClick} castShadow receiveShadow>
       <meshStandardMaterial color="#b07a6e" roughness={0.5} metalness={0.03} transparent opacity={0.90} />

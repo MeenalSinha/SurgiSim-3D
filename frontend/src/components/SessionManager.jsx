@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 
 export default function SessionManager({
   sessions,
   organs,
+  organsError,
   activeSessionId,
   canCreate,
   canDelete,
@@ -12,12 +13,26 @@ export default function SessionManager({
   loading,
 }) {
   const [newId, setNewId] = useState('')
-  const [selectedOrgan, setSelectedOrgan] = useState(organs?.[0]?.id || 'liver')
+  const [selectedOrgan, setSelectedOrgan] = useState(organs?.[0]?.id || '')
   const [age, setAge] = useState(54)
   const [err, setErr] = useState(null)
 
+  const hasOrgans = Array.isArray(organs) && organs.length > 0
+
+  useEffect(() => {
+    if (hasOrgans && !organs.some((o) => o.id === selectedOrgan)) {
+      setSelectedOrgan(organs[0].id)
+    } else if (!hasOrgans) {
+      setSelectedOrgan('')
+    }
+  }, [hasOrgans, organs, selectedOrgan])
+
   const handleCreate = async (e) => {
     e.preventDefault()
+    if (!hasOrgans || !selectedOrgan) {
+      setErr('Organ catalog is unavailable; cannot create a session.')
+      return
+    }
     if (!newId.trim()) {
       setErr('Session ID is required.')
       return
@@ -35,9 +50,9 @@ export default function SessionManager({
     <div className="p-4 max-w-4xl mx-auto space-y-6">
       <div className="bg-white border border-slate-200 rounded-lg p-4">
         <h2 className="text-sm font-bold text-slate-800 mb-3">Simulation Sessions &amp; Synthetic Organs</h2>
-        {err && (
+        {(err || organsError) && (
           <div role="alert" className="mb-3 p-2 bg-red-50 border border-red-200 text-xs text-red-700 rounded">
-            {err}
+            {err || organsError}
           </div>
         )}
 
@@ -64,13 +79,18 @@ export default function SessionManager({
                 id="organ-select"
                 value={selectedOrgan}
                 onChange={(e) => setSelectedOrgan(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                disabled={!hasOrgans || loading}
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white disabled:bg-slate-100"
               >
-                {(organs?.length ? organs : [{ id: 'liver', name: 'Liver' }]).map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name || o.id} ({o.zone_count ?? '—'} zones)
-                  </option>
-                ))}
+                {!hasOrgans ? (
+                  <option value="">Organ catalog unavailable</option>
+                ) : (
+                  organs.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name || o.id} ({o.zone_count ?? '—'} zones)
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <div>
@@ -90,7 +110,7 @@ export default function SessionManager({
             <div className="flex items-end">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || !hasOrgans}
                 className="w-full py-1.5 px-3 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded disabled:opacity-50"
               >
                 Create Session
