@@ -1,41 +1,91 @@
-import os
-from datetime import datetime, timedelta
-from typing import Optional
+"""Hardened JWT authentication and password hashing (TD-002 resolved)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import secrets
+from typing import Any, Optional
+import uuid
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
-# Production config: INSECURE default for dev only
-SECRET_KEY = os.environ.get("JWT_SECRET")
-if not SECRET_KEY:
-    if os.environ.get("ENV") == "production":
-        raise RuntimeError("JWT_SECRET environment variable is REQUIRED in production mode")
-    SECRET_KEY = "9f83a6b8e21c4b7d90a5f7e1b3d5c9a2d8f4b6e8a0c2e4f6a8c0e2d4b689"
+from core.config import get_settings
 
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+# Ephemeral per-process CSPRNG key used ONLY in development/test when JWT_SECRET is unset.
+# Never a static committed fallback; invalidates tokens on restart and cannot be guessed from git.
+_EPHEMERAL_DEV_SECRET: str = secrets.token_urlsafe(48)
 
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
-def verify_password(plain_password, hashed_password):
+
+def _get_signing_key() -> tuple[str, str, str, str, int]:
+    settings = get_settings()
+    if settings.jwt_secret is not None:
+        key = settings.jwt_secret.get_secret_value()
+    elif settings.app_env in {"production", "staging"}:
+        raise RuntimeError("JWT_SECRET is mandatory in production/staging")
+    else:
+        key = _EPHEMERAL_DEV_SECRET
+    return (
+        key,
+        settings.jwt_algorithm,
+        settings.jwt_issuer,
+        settings.jwt_audience,
+        settings.access_token_expire_minutes,
+    )
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
-def get_password_hash(password):
+
+def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
 
-def decode_access_token(token: str) -> Optional[dict]:
+def create_access_token(
+    data: dict[str, Any],
+    expires_delta: Optional[timedelta] = None,
+) -> str:
+    key, alg, iss, aud, default_exp_mins = _get_signing_key()
+    now = datetime.now(timezone.utc)
+    expire = now + (expires_delta if expires_delta is not None else timedelta(minutes=default_exp_mins))
+
+    to_encode = {
+        **data,
+        "iss": iss,
+        "aud": aud,
+        "iat": int(now.timestamp()),
+        "nbf": int(now.timestamp()),
+        "exp": int(expire.timestamp()),
+        "jti": str(uuid.uuid4()),
+    }
+    return jwt.encode(to_encode, key, algorithm=alg)
+
+
+def decode_access_token(token: str) -> Optional[dict[str, Any]]:
+    key, alg, iss, aud, _ = _get_signing_key()
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        header = jwt.get_unverified_header(token)
+    except JWTError:
+        return None
+    if header.get("alg") != alg:
+        return None
+
+    try:
+        payload = jwt.decode(
+            token,
+            key,
+            algorithms=[alg],
+            issuer=iss,
+            audience=aud,
+            options={
+                "require_exp": True,
+                "require_iat": True,
+                "require_nbf": True,
+                "require_sub": True,
+            },
+        )
         return payload
     except JWTError:
         return None

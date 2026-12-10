@@ -86,6 +86,7 @@ async def test_end_to_end_fastapi_qnx_arbitration_and_ownership(tmp_path, monkey
     monkeypatch.setenv("QNX_REQUEST_TIMEOUT_MS", "150")
     monkeypatch.setenv("QNX_IPC_HMAC_KEY", TEST_HMAC)
     monkeypatch.setenv("QNX_EXPECTED_POLICY_SHA256", TEST_SHA)
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "AdminSecurePass123!")
     reset_settings_cache()
 
     import main as main_mod
@@ -101,7 +102,7 @@ async def test_end_to_end_fastapi_qnx_arbitration_and_ownership(tmp_path, monkey
             assert r_unauth.status_code == 401
 
             # Login as admin
-            r_tok = await client.post("/v1/token", data={"username": "admin", "password": "surgisim_admin"})
+            r_tok = await client.post("/v1/token", data={"username": "admin", "password": "AdminSecurePass123!"})
             assert r_tok.status_code == 200
             admin_hdr = {"Authorization": f"Bearer {r_tok.json()['access_token']}"}
 

@@ -54,10 +54,18 @@ class Settings(BaseSettings):
     qnx_expected_policy_version: str = "1.0.0"
     qnx_expected_policy_sha256: Optional[str] = None
 
-    # Security / Auth
+    # Security / Auth / Rate Limiting (Phase 12)
     jwt_secret: Optional[SecretStr] = None
     jwt_algorithm: Literal["HS256", "RS256", "EdDSA"] = "HS256"
+    jwt_issuer: str = "surgisim-rt"
+    jwt_audience: str = "surgisim-rt-api"
     access_token_expire_minutes: int = Field(default=60, ge=1, le=1440)
+    bootstrap_admin_username: str = Field(default="admin", min_length=3, max_length=64)
+    bootstrap_admin_password: Optional[SecretStr] = None
+    rate_limit_login_per_min: int = Field(default=15, ge=1, le=1000)
+    rate_limit_simulate_per_min: int = Field(default=60, ge=1, le=5000)
+    rate_limit_report_per_min: int = Field(default=30, ge=1, le=1000)
+    trust_proxy_headers: bool = False
 
     @field_validator("database_url")
     @classmethod

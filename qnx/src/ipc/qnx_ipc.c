@@ -88,6 +88,15 @@ surgisim_status_t surgisim_ipc_server_receive(
         }
 
         *out_rcvid = rcvid;
+        srv->last_peer_pid = (uint32_t)info.pid;
+        srv->last_peer_valid = false;
+        {
+            struct _client_info cinfo;
+            if (ConnectClientInfo(info.scoid, &cinfo, 0) == 0) {
+                srv->last_peer_uid = (uint32_t)cinfo.cred.euid;
+                srv->last_peer_valid = true;
+            }
+        }
         return SURGISIM_OK;
     }
 }

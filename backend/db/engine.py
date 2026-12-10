@@ -90,3 +90,8 @@ def init_db_manager(database_url: str, sqlite_busy_timeout_ms: int = 5000) -> Da
 
 def get_db_manager() -> Optional[DatabaseManager]:
     return _global_db_manager
+
+
+def clear_db_manager() -> None:
+    global _global_db_manager
+    _global_db_manager = None

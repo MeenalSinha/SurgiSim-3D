@@ -1,10 +1,10 @@
-# SurgiSim-3D: Pre-Operative Surgical AI Simulator
+# SurgiSim-RT: Real-Time Surgical Simulation & Safety Supervision Research Platform
 
-![SurgiSim-3D Banner](https://images.unsplash.com/photo-1576086213369-97a306d36557?auto=format&fit=crop&q=80&w=1200&h=400)
+> **Engineering Research Prototype — Synthetic Anatomical Data Only. Not clinically validated and must never control real surgical hardware.**
 
-> **Autonomous Multi-Agent Decision Support for Complex Surgical Intervention.**
+SurgiSim-RT evolves SurgiSim-3D into a real-time surgical simulation and deterministic safety-supervision platform combining an interactive 3D React/Three.js workstation, a 7-agent Python/FastAPI analytical pipeline, persistent SQLAlchemy/Alembic storage (SQLite WAL & PostgreSQL), RBAC + JWT security, end-to-end correlation observability, and a native C11 QNX 8.0 safety-supervision subsystem (`qnx_supervisor`, `qnx_gateway`, `qnx_monitor`).
 
-SurgiSim-3D is a state-of-the-art surgical simulation platform that leverages a **7-Agent Multi-Agent System (MAS)** to provide real-time risk analysis, compliance validation, and explainable AI reasoning during pre-operative planning.
+**Core Safety Invariant:** Analytical Python agents provide risk/explainability assessments, while the independent deterministic QNX subsystem holds final safety authority (`ALLOW` / `FLAG` / `BLOCK`) and fails closed whenever QNX is unavailable, invalid, or late.
 
 ---
 

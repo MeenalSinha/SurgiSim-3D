@@ -2,7 +2,7 @@
 
 **Project:** SurgiSim-RT  
 **Date:** 2026-12-10  
-**Status Note:** Phases 0 and 1 are complete. Phases 2–8 C11 source, CMake/Makefile automation, and host-portable unit/integration suites are host-verified (`MSVC 19.50.35728.0` `/std:c11 /W4 /WX`), while QNX `qcc` compilation and QEMU runtime execution remain **BLOCKED** pending QNX SDP 8.0 and QEMU installation. Phases 9–11 (FastAPI–QNX TCP/HMAC bridge & arbitrator, 7-agent refactoring & `BaseSettings`, SQLAlchemy 2.x + Alembic + append-only `audit_events` + ownership) are implemented and host-verified (`79 passed`), while live QNX bridge and live PostgreSQL execution remain **BLOCKED**. Phases 12–20 have **not started**.
+**Status Note:** Phases 0 and 1 are complete. Phases 2–8 C11 source, CMake/Makefile automation, and host-portable unit/integration suites are host-verified (`MSVC 19.50.35728.0` `/std:c11 /W4 /WX`), while QNX `qcc` compilation and QEMU runtime execution remain **BLOCKED** pending QNX SDP 8.0 and QEMU installation. Phases 9–11 (FastAPI–QNX TCP/HMAC bridge & arbitrator, 7-agent refactoring & `BaseSettings`, SQLAlchemy 2.x + Alembic + append-only `audit_events` + ownership) and Phases 12–14 (RBAC, explicit bootstrap/JWT hardening, `1:1` 3D frontend workstation + Vitest/ESLint, end-to-end `correlation_id`, `system_events`, durable `/v1/report`, deep `/v1/health` `503`) are implemented and host-verified (`85 passed` across Phases 1–14 suites; live PostgreSQL `17.0.9.0` verified in pre-upgrade audit; frontend ESLint 0 errors, Vitest 7/7 pass, Vite build pass). Legacy `tests/test_api.py` (`21 failed`) and Phases 15–20 remain pending.
 
 ---
 

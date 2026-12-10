@@ -16,6 +16,7 @@ from db.models import (
     ProposedActionModel,
     QnxDecisionModel,
     SimulationSessionModel,
+    SystemEventModel,
     UserModel,
 )
 
@@ -58,6 +59,18 @@ class UserRepository:
         await self._db.flush()
         return user
 
+    async def set_active(self, username: str, is_active: bool) -> Optional[UserModel]:
+        user = await self.get_by_username(username)
+        if user is None:
+            return None
+        user.is_active = is_active
+        await self._db.flush()
+        return user
+
+    async def list_all(self) -> list[UserModel]:
+        res = await self._db.execute(select(UserModel).order_by(UserModel.created_at.asc()))
+        return list(res.scalars().all())
+
 
 class SessionRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -97,6 +110,58 @@ class SessionRepository:
                 f"User {owner_user_id} does not own session {session_id}"
             )
         return obj
+
+    async def get_by_id_for_read(
+        self, session_id: str, owner_user_id: str, allow_any: bool = False
+    ) -> Optional[SimulationSessionModel]:
+        res = await self._db.execute(
+            select(SimulationSessionModel).where(SimulationSessionModel.id == session_id)
+        )
+        obj = res.scalar_one_or_none()
+        if obj is None or obj.status == "deleted":
+            return None
+        if not allow_any and obj.owner_user_id != owner_user_id:
+            raise OwnershipError(
+                f"User {owner_user_id} does not own session {session_id}"
+            )
+        return obj
+
+    async def list_for_owner(self, owner_user_id: str, allow_any: bool = False) -> list[SimulationSessionModel]:
+        stmt = select(SimulationSessionModel).where(SimulationSessionModel.status != "deleted")
+        if not allow_any:
+            stmt = stmt.where(SimulationSessionModel.owner_user_id == owner_user_id)
+        stmt = stmt.order_by(SimulationSessionModel.updated_at.desc())
+        res = await self._db.execute(stmt)
+        return list(res.scalars().all())
+
+    async def get_action_high_water_marks(self) -> dict[str, int]:
+        """Return max action_number per session_id for restart-persistent replay checks (P911-007)."""
+        res = await self._db.execute(
+            select(ProposedActionModel.session_id, func.max(ProposedActionModel.action_number))
+            .group_by(ProposedActionModel.session_id)
+        )
+        return {str(sid): int(seq) for sid, seq in res.all() if seq is not None}
+
+    async def list_actions_for_session(self, session_id: str) -> list[tuple[
+        ProposedActionModel,
+        Optional[AnalyticalAssessmentModel],
+        Optional[QnxDecisionModel],
+        Optional[FinalArbitrationResultModel],
+    ]]:
+        actions = (
+            await self._db.execute(
+                select(ProposedActionModel)
+                .where(ProposedActionModel.session_id == session_id)
+                .order_by(ProposedActionModel.action_number.asc())
+            )
+        ).scalars().all()
+        out = []
+        for act in actions:
+            aa = (await self._db.execute(select(AnalyticalAssessmentModel).where(AnalyticalAssessmentModel.action_id == act.id))).scalar_one_or_none()
+            qd = (await self._db.execute(select(QnxDecisionModel).where(QnxDecisionModel.action_id == act.id))).scalar_one_or_none()
+            fa = (await self._db.execute(select(FinalArbitrationResultModel).where(FinalArbitrationResultModel.action_id == act.id))).scalar_one_or_none()
+            out.append((act, aa, qd, fa))
+        return out
 
     async def delete_owned(self, session_id: str, owner_user_id: str) -> bool:
         obj = await self.get_owned(session_id, owner_user_id)
@@ -258,6 +323,152 @@ class AuditRepository:
                 .order_by(AuditEventModel.sequence_number.asc())
                 .offset(offset)
                 .limit(limit)
+            )
+        ).scalars().all()
+        return total, list(rows)
+
+    async def reconstruct_by_correlation_id(
+        self, correlation_id: str
+    ) -> dict[str, Any]:
+        """End-to-end reconstruction of an action lifecycle from persisted tables."""
+        events = (
+            await self._db.execute(
+                select(AuditEventModel)
+                .where(AuditEventModel.correlation_id == correlation_id)
+                .order_by(AuditEventModel.sequence_number.asc())
+            )
+        ).scalars().all()
+        qnx_dec = (
+            await self._db.execute(
+                select(QnxDecisionModel).where(QnxDecisionModel.correlation_id == correlation_id)
+            )
+        ).scalar_one_or_none()
+
+        action_obj = None
+        analytical_obj = None
+        arb_obj = None
+        session_obj = None
+
+        action_id = qnx_dec.action_id if qnx_dec is not None else (events[0].action_id if events else None)
+        if action_id is not None:
+            action_obj = (await self._db.execute(select(ProposedActionModel).where(ProposedActionModel.id == action_id))).scalar_one_or_none()
+            analytical_obj = (await self._db.execute(select(AnalyticalAssessmentModel).where(AnalyticalAssessmentModel.action_id == action_id))).scalar_one_or_none()
+            arb_obj = (await self._db.execute(select(FinalArbitrationResultModel).where(FinalArbitrationResultModel.action_id == action_id))).scalar_one_or_none()
+            if action_obj is not None:
+                session_obj = (await self._db.execute(select(SimulationSessionModel).where(SimulationSessionModel.id == action_obj.session_id))).scalar_one_or_none()
+
+        sys_events = (
+            await self._db.execute(
+                select(SystemEventModel)
+                .where(SystemEventModel.correlation_id == correlation_id)
+                .order_by(SystemEventModel.created_at.asc())
+            )
+        ).scalars().all()
+
+        return {
+            "correlation_id": correlation_id,
+            "session": {
+                "session_id": session_obj.id,
+                "owner_user_id": session_obj.owner_user_id,
+                "organ": session_obj.organ,
+                "status": session_obj.status,
+            } if session_obj else None,
+            "action": {
+                "action_id": action_obj.id,
+                "action_number": action_obj.action_number,
+                "action_type": action_obj.action_type,
+                "coordinates": {"x": action_obj.x, "y": action_obj.y, "z": action_obj.z},
+                "proposed_at": action_obj.proposed_at.isoformat(),
+            } if action_obj else None,
+            "analytical_assessment": {
+                "risk_score": analytical_obj.risk_score,
+                "risk_level": analytical_obj.risk_level,
+                "compliance_status": analytical_obj.compliance_status,
+                "details": analytical_obj.details,
+            } if analytical_obj else None,
+            "qnx_decision": {
+                "decision_status": qnx_dec.decision_status,
+                "policy_version": qnx_dec.policy_version,
+                "policy_sha256": qnx_dec.policy_sha256,
+                "reason_codes": qnx_dec.reason_codes,
+                "rule_ids": qnx_dec.rule_ids,
+                "processing_duration_ns": qnx_dec.processing_duration_ns,
+                "deadline_met": qnx_dec.deadline_met,
+                "supervisor_health": qnx_dec.supervisor_health,
+            } if qnx_dec else None,
+            "final_arbitration": {
+                "final_decision": arb_obj.final_decision,
+                "can_proceed": arb_obj.can_proceed,
+                "fail_closed_triggered": arb_obj.fail_closed_triggered,
+                "reason": arb_obj.reason,
+            } if arb_obj else None,
+            "audit_events": [
+                {
+                    "event_id": e.event_id,
+                    "sequence_number": e.sequence_number,
+                    "event_type": e.event_type,
+                    "event_timestamp": e.event_timestamp,
+                    "payload": e.payload,
+                }
+                for e in events
+            ],
+            "system_events": [
+                {
+                    "id": se.id,
+                    "source": se.source,
+                    "severity": se.severity,
+                    "event_type": se.event_type,
+                    "details": se.details,
+                    "created_at": se.created_at.isoformat(),
+                }
+                for se in sys_events
+            ],
+            "chain_complete": all([action_obj is not None, analytical_obj is not None, qnx_dec is not None, arb_obj is not None, len(events) > 0]),
+        }
+
+
+class SystemEventRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._db = session
+
+    async def record(
+        self,
+        *,
+        source: str,
+        severity: str,
+        event_type: str,
+        correlation_id: str,
+        actor_username: Optional[str] = None,
+        details: Optional[dict[str, Any]] = None,
+    ) -> SystemEventModel:
+        evt = SystemEventModel(
+            source=source,
+            severity=severity,
+            event_type=event_type,
+            correlation_id=correlation_id,
+            actor_username=actor_username,
+            details=details or {},
+        )
+        self._db.add(evt)
+        await self._db.flush()
+        return evt
+
+    async def list_events(
+        self,
+        *,
+        source: Optional[str] = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> tuple[int, list[SystemEventModel]]:
+        stmt = select(SystemEventModel)
+        cnt_stmt = select(func.count()).select_from(SystemEventModel)
+        if source:
+            stmt = stmt.where(SystemEventModel.source == source)
+            cnt_stmt = cnt_stmt.where(SystemEventModel.source == source)
+        total = (await self._db.execute(cnt_stmt)).scalar_one()
+        rows = (
+            await self._db.execute(
+                stmt.order_by(SystemEventModel.created_at.desc()).offset(offset).limit(limit)
             )
         ).scalars().all()
         return total, list(rows)

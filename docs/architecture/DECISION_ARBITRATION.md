@@ -36,3 +36,10 @@
 1. **No AI Override:** `ExplainabilityAgent` executes *after* or *alongside* analytical evaluation, and its output is purely descriptive. It has zero authority to alter `final_decision` or `can_proceed`.
 2. **No Frontend Bypass:** The frontend never computes `can_proceed` locally; it renders only the `FinalArbitrationResult` persisted by the backend.
 3. **Fail-Closed Default:** `FinalArbitrationResult` initializes `can_proceed = False` and `final_decision = "FAIL_CLOSED"`; it can transition to `APPROVED`/`FLAGGED` only via explicit, verified QNX `ALLOW`/`FLAG` + non-blocked analytical status.
+
+
+---
+
+## Phase 12–14 Integration Notes
+- **Frontend Authority (`Phase 13`):** `QnxSafetyBanner.jsx` and `App.jsx` render only the backend-persisted `arbitration` and `qnx_decision` (`ALLOW` / `FLAG` / `BLOCK` / `UNAVAILABLE`). The UI never independently approves actions.
+- **Correlation Traceability (`Phase 14`):** Every arbitrated decision is tagged with `correlation_id`, persisted to `simulation_actions`, `audit_events`, and `system_events`, and reconstructible via `GET /v1/audit/reconstruct/{correlation_id}`.

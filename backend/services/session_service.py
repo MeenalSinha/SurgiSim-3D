@@ -1,23 +1,30 @@
 """Session & simulation persistence service enforcing ownership and append-only audits."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.state import SimulationState
 from db.models import AuditEventModel, SimulationSessionModel
-from db.repositories import AuditRepository, SessionRepository, UserRepository
+from db.repositories import (
+    AuditRepository,
+    SessionRepository,
+    SystemEventRepository,
+    UserRepository,
+)
 
 
 class SessionService:
-    """Coordinates ownership-validated session state and normalized audit persistence."""
+    """Coordinates ownership-validated session state, durable reporting, and append-only audit persistence."""
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.users = UserRepository(db)
         self.sessions = SessionRepository(db)
         self.audits = AuditRepository(db)
+        self.system_events = SystemEventRepository(db)
 
     async def get_or_create_owned_state(
         self,
@@ -126,20 +133,168 @@ class SessionService:
         *,
         session_id: str,
         owner_username: str,
+        allow_any: bool = False,
         page: int = 1,
         per_page: int = 50,
     ) -> dict[str, Any]:
         user = await self.users.get_by_username(owner_username)
         if user is None:
             raise ValueError(f"Unknown owner user: {owner_username}")
-        model = await self.sessions.get_owned(session_id, user.id)
+        model = await self.sessions.get_by_id_for_read(session_id, user.id, allow_any=allow_any)
         if model is None:
             return {"total": 0, "entries": []}
         offset = max(0, (page - 1) * per_page)
         total, rows = await self.audits.list_for_session(model.id, offset=offset, limit=per_page)
         return {
             "total": total,
-            "entries": [r.payload for r in rows],
+            "entries": [
+                {
+                    **r.payload,
+                    "event_id": r.event_id,
+                    "sequence_number": r.sequence_number,
+                    "correlation_id": r.correlation_id,
+                    "event_type": r.event_type,
+                }
+                for r in rows
+            ],
+        }
+
+    async def list_sessions_for_user(
+        self, *, username: str, allow_any: bool = False
+    ) -> list[dict[str, Any]]:
+        user = await self.users.get_by_username(username)
+        if user is None:
+            raise ValueError(f"Unknown user: {username}")
+        rows = await self.sessions.list_for_owner(user.id, allow_any=allow_any)
+        return [
+            {
+                "session_id": r.id,
+                "owner_user_id": r.owner_user_id,
+                "patient_reference": r.patient_reference,
+                "organ": r.organ,
+                "status": r.status,
+                "action_counter": r.action_counter,
+                "high_risk_count": r.high_risk_count,
+                "compliance_violations": r.compliance_violations,
+                "created_at": r.created_at.isoformat(),
+                "updated_at": r.updated_at.isoformat(),
+            }
+            for r in rows
+        ]
+
+    async def generate_durable_report(
+        self, *, session_id: str, username: str, allow_any: bool = False
+    ) -> Optional[dict[str, Any]]:
+        """Reconstruct durable simulation report directly from persisted database tables."""
+        user = await self.users.get_by_username(username)
+        if user is None:
+            raise ValueError(f"Unknown user: {username}")
+        model = await self.sessions.get_by_id_for_read(session_id, user.id, allow_any=allow_any)
+        if model is None:
+            return None
+
+        action_tuples = await self.sessions.list_actions_for_session(model.id)
+        total_audits, audit_rows = await self.audits.list_for_session(model.id, offset=0, limit=5000)
+
+        history = []
+        qnx_counts = {"ALLOW": 0, "FLAG": 0, "BLOCK": 0, "UNAVAILABLE": 0, "DEADLINE_MISS": 0}
+        latest_policy_ver = "unavailable"
+        latest_policy_sha = "unavailable"
+        latest_sup_health = "UNKNOWN"
+        approved_count = 0
+        flagged_count = 0
+        blocked_count = 0
+
+        for act, aa, qd, fa in action_tuples:
+            qnx_status = qd.decision_status if qd is not None else "UNAVAILABLE"
+            qnx_counts[qnx_status] = qnx_counts.get(qnx_status, 0) + 1
+            if qd is not None:
+                if not qd.deadline_met:
+                    qnx_counts["DEADLINE_MISS"] += 1
+                if qd.policy_version:
+                    latest_policy_ver = qd.policy_version
+                if qd.policy_sha256:
+                    latest_policy_sha = qd.policy_sha256
+                latest_sup_health = qd.supervisor_health
+
+            final_dec = fa.final_decision if fa is not None else "UNKNOWN"
+            if final_dec in {"APPROVED", "ADVISORY"}:
+                approved_count += 1
+            elif final_dec == "FLAGGED":
+                flagged_count += 1
+            elif final_dec in {"BLOCKED", "FAIL_CLOSED"}:
+                blocked_count += 1
+
+            history.append({
+                "action_id": act.id,
+                "action_number": act.action_number,
+                "action_type": act.action_type,
+                "coordinates": {"x": act.x, "y": act.y, "z": act.z},
+                "proposed_at": act.proposed_at.isoformat(),
+                "analytical_risk_score": aa.risk_score if aa is not None else None,
+                "analytical_risk_level": aa.risk_level if aa is not None else None,
+                "analytical_compliance": aa.compliance_status if aa is not None else None,
+                "qnx_outcome": qnx_status,
+                "qnx_duration_ns": qd.processing_duration_ns if qd is not None else None,
+                "qnx_deadline_met": qd.deadline_met if qd is not None else None,
+                "correlation_id": qd.correlation_id if qd is not None else None,
+                "final_decision": final_dec,
+                "can_proceed": fa.can_proceed if fa is not None else False,
+            })
+
+        return {
+            "report_schema_version": "2.0.0",
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "data_source": "persistent_database",
+            "requested_by": username,
+            "session_summary": {
+                "session_id": model.id,
+                "owner_user_id": model.owner_user_id,
+                "patient_reference": model.patient_reference,
+                "organ": model.organ,
+                "status": model.status,
+                "created_at": model.created_at.isoformat(),
+                "updated_at": model.updated_at.isoformat(),
+            },
+            "session_id": model.id,
+            "patient_id": model.patient_reference,
+            "organ": model.organ,
+            "total_actions": len(action_tuples),
+            "high_risk_actions": model.high_risk_count,
+            "compliance_violations": model.compliance_violations,
+            "action_history": history,
+            "qnx_summary": {
+                "supervisor_health": latest_sup_health,
+                "policy_version": latest_policy_ver,
+                "policy_sha256": latest_policy_sha,
+                "total_evaluations": len(action_tuples),
+                "allow_count": qnx_counts["ALLOW"],
+                "flag_count": qnx_counts["FLAG"],
+                "block_count": qnx_counts["BLOCK"],
+                "communication_failures": qnx_counts["UNAVAILABLE"],
+                "deadline_misses": qnx_counts["DEADLINE_MISS"],
+            },
+            "audit_summary": {
+                "total_events": total_audits,
+                "correlation_ids": [r.correlation_id for r in audit_rows],
+            },
+            "summary": {
+                "session_id": model.id,
+                "total_actions": len(action_tuples),
+                "actions_approved": approved_count,
+                "actions_flagged": flagged_count,
+                "actions_blocked": blocked_count,
+            },
+            "improvement_suggestions": (
+                ["Review critical anatomical zones and QNX supervisor blocks before proceeding."]
+                if blocked_count > 0
+                else ["All recorded actions remained within configured safety bounds."]
+            ),
+            "agents_active": [
+                "InputAgent", "AnatomyAgent", "SimulationAgent",
+                "RiskAnalysisAgent", "ComplianceGuardrailAgent",
+                "ExplainabilityAgent", "AuditAgent",
+            ],
         }
 
     async def delete_session(self, *, session_id: str, owner_username: str) -> bool:

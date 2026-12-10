@@ -18,6 +18,11 @@ class ReplayProtectionCache:
         self._seen_request_ids: OrderedDict[str, int] = OrderedDict()
         self._last_seq_by_session: dict[str, int] = {}
 
+    def seed_session_sequence(self, session_id: str, high_water_seq: int) -> None:
+        """Restore persistent sequence high-water mark after process restart (P911-007)."""
+        if session_id and high_water_seq > self._last_seq_by_session.get(session_id, 0):
+            self._last_seq_by_session[session_id] = int(high_water_seq)
+
     def register_outbound(self, request_id: str, session_id: str, sequence_num: int) -> None:
         if not request_id or not session_id or sequence_num < 1:
             raise QnxReplayError("Invalid request_id, session_id, or sequence_num")

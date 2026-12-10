@@ -1,5 +1,5 @@
 """
-SurgiSim-RT — FastAPI Application Entry Point (Phases 9–11 Integrated)
+SurgiSim-RT — FastAPI Application Entry Point (Phases 9–14 Integrated)
 """
 from __future__ import annotations
 
@@ -7,19 +7,21 @@ import json
 import math
 from contextlib import asynccontextmanager
 import time
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from agents.orchestrator import AgentOrchestrator
-from api.auth import get_current_user, router as auth_router
+from api.auth import router as auth_router
 from core.arbitrator import DecisionArbitrator
 from core.config import Settings, get_settings
-from core.database import check_db_health, close_db, init_db
+from core.database import check_db_health, close_db, create_user, get_user, init_db
 from core.logging import get_logger
+from core.rbac import Permission, Role, UserContext, require_permission
+from core.security import get_password_hash
 from core.seeding import seed_production_data
 from core.state import SimulationState
 from db.engine import get_db_manager
@@ -32,9 +34,9 @@ from services.session_service import SessionService
 log = get_logger("surgisim.api")
 
 
-def _load_demo_data(settings: Settings) -> dict:
-    if settings.demo_patient_path and settings.demo_patient_path.exists():
-        return json.loads(settings.demo_patient_path.read_text(encoding="utf-8"))
+def _load_json_file(path) -> dict:
+    if path and path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
     return {}
 
 
@@ -47,13 +49,20 @@ async def _load_demo(orc: AgentOrchestrator, demo_data: dict) -> dict:
 async def lifespan(app: FastAPI):
     settings = get_settings()
     app.state.settings = settings
-    app.state.demo_data = _load_demo_data(settings)
+    app.state.demo_data = _load_json_file(settings.demo_patient_path)
+    app.state.anatomy_library = _load_json_file(settings.anatomy_library_path)
     app.state.arbitrator = DecisionArbitrator()
     app.state.qnx_bridge = None
 
-    log.info("SurgiSim-RT starting", extra={"version": "2.0.0", "env": settings.app_env})
+    log.info("SurgiSim-RT starting", extra={"version": "2.1.0", "env": settings.app_env})
+    # Reset middleware rate-limit buckets on fresh lifespan start
+    mw = app.middleware_stack
+    while mw is not None:
+        if isinstance(mw, RateLimitMiddleware):
+            mw.reset()
+        mw = getattr(mw, "app", None)
     await init_db(settings=settings, run_migrations=True)
-    await seed_production_data()
+    await seed_production_data(settings)
 
     if settings.qnx_bridge_enabled:
         hmac_bytes = (
@@ -74,19 +83,28 @@ async def lifespan(app: FastAPI):
             expected_policy_sha256=settings.qnx_expected_policy_sha256,
         )
 
-    # Pre-warm demo session under admin owner
     mgr = get_db_manager()
     if mgr is not None:
-        async with mgr.session() as sess:
-            svc = SessionService(sess)
-            model, state = await svc.get_or_create_owned_state(
-                session_id="DEMO", owner_username="admin"
-            )
-            orc = AgentOrchestrator(state, settings=settings)
-            await _load_demo(orc, app.state.demo_data)
-            await svc.sync_session_snapshot(model, state)
-            await sess.commit()
-            log.info("Demo session pre-warmed")
+        # Restore persistent replay high-water marks across restarts (P911-007)
+        if app.state.qnx_bridge is not None:
+            async with mgr.session() as sess:
+                svc = SessionService(sess)
+                hwm = await svc.sessions.get_action_high_water_marks()
+                for sid, max_seq in hwm.items():
+                    app.state.qnx_bridge.replay_cache.seed_session_sequence(sid, max_seq)
+
+        # Pre-warm demo session only if admin account exists
+        if await get_user(settings.bootstrap_admin_username):
+            async with mgr.session() as sess:
+                svc = SessionService(sess)
+                model, state = await svc.get_or_create_owned_state(
+                    session_id="DEMO", owner_username=settings.bootstrap_admin_username
+                )
+                orc = AgentOrchestrator(state, settings=settings)
+                await _load_demo(orc, app.state.demo_data)
+                await svc.sync_session_snapshot(model, state)
+                await sess.commit()
+                log.info("Demo session pre-warmed")
 
     yield
 
@@ -99,7 +117,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="SurgiSim-RT API",
     description="Real-time surgical simulation & QNX safety supervision research platform",
-    version="2.0.0",
+    version="2.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
@@ -110,18 +128,28 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_boot_settings.cors_origin_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
-app.add_middleware(RateLimitMiddleware)
+app.add_middleware(
+    RateLimitMiddleware,
+    login_limit=_boot_settings.rate_limit_login_per_min,
+    simulate_limit=_boot_settings.rate_limit_simulate_per_min,
+    report_limit=_boot_settings.rate_limit_report_per_min,
+    trust_proxy_headers=_boot_settings.trust_proxy_headers,
+)
 app.add_middleware(RequestIDMiddleware)
 app.include_router(auth_router, prefix="/v1")
 
 
 @app.middleware("http")
-async def log_requests(request: Request, call_next):
+async def security_headers_and_log(request: Request, call_next):
     start = time.monotonic()
     response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
     duration_ms = round((time.monotonic() - start) * 1000, 2)
     log.info(
         "request",
@@ -161,37 +189,184 @@ class PatientDataRequest(BaseModel):
     scan_metadata: dict = Field(default_factory=dict)
 
 
-# ── Endpoints ─────────────────────────────────────────────────────────────────
+class CreateSessionRequest(BaseModel):
+    session_id: str = Field(..., min_length=2, max_length=64)
+    organ: str = Field("liver", pattern=r"^(liver|brain|kidney)$")
+    age: int = Field(54, ge=0, le=120)
+    comorbidities: list[str] = Field(default_factory=list)
+
+
+class AdminCreateUserRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=12, max_length=128)
+    full_name: str = Field("", max_length=128)
+    role: Literal["admin", "researcher", "auditor"] = "researcher"
+
+
+class AdminUserStatusRequest(BaseModel):
+    is_active: bool
+
+
+# ── Health & Catalog Endpoints ────────────────────────────────────────────────
 
 @app.get("/", include_in_schema=False)
 def root():
-    return {"status": "SurgiSim-RT API running", "version": "2.0.0"}
+    return {"status": "SurgiSim-RT API running", "version": "2.1.0"}
 
 
 @app.get("/v1/health", tags=["monitoring"])
 async def health(request: Request):
     db_ok = await check_db_health()
+    mgr = get_db_manager()
+    dialect = ("postgresql" if mgr.is_postgresql else "sqlite") if mgr else "uninitialized"
     bridge: Optional[QnxBridgeClient] = getattr(request.app.state, "qnx_bridge", None)
+    settings: Settings = getattr(request.app.state, "settings", get_settings())
+
     qnx_info = (
         {
             "enabled": True,
             "connected": bridge.health.connected,
             "supervisor_health": bridge.health.supervisor_health,
+            "policy_version": bridge.health.policy_version,
+            "policy_sha256": bridge.health.policy_sha256,
             "last_reason_code": bridge.health.last_reason_code,
+            "total_requests": bridge.health.total_requests,
+            "total_failures": bridge.health.total_failures,
         }
         if bridge is not None
-        else {"enabled": False}
+        else {"enabled": False, "mode": "disabled_by_config"}
     )
-    return {
-        "status": "healthy" if db_ok else "degraded",
-        "database": "healthy" if db_ok else "unavailable",
+
+    ready_for_supervised_sim = db_ok and (
+        (not settings.qnx_bridge_enabled)
+        or (bridge is not None and bridge.health.supervisor_health == "HEALTHY")
+    )
+
+    payload = {
+        "status": "healthy" if db_ok else "unhealthy",
+        "liveness": "alive",
+        "readiness": "ready" if ready_for_supervised_sim else "degraded",
+        "database": {"status": "healthy" if db_ok else "unavailable", "dialect": dialect},
         "qnx_bridge": qnx_info,
+        "observability": {"audit_store": "append_only", "system_events": "enabled"},
         "request_id": get_request_id(),
     }
+    if not db_ok:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
+
+
+@app.get("/v1/organs", tags=["anatomy"])
+async def list_organs(
+    request: Request,
+    _user: UserContext = Depends(require_permission(Permission.SESSION_READ)),
+):
+    lib: dict = getattr(request.app.state, "anatomy_library", {})
+    organs = []
+    for organ_id, info in lib.items():
+        organs.append({
+            "id": organ_id,
+            "name": info.get("name", organ_id.title()),
+            "dimensions": info.get("dimensions", {}),
+            "zone_count": len(info.get("critical_zones", [])),
+            "safe_corridors": info.get("safe_corridors", []),
+            "synthetic": True,
+        })
+    return {"organs": organs, "coordinate_frame": "organ_local_cartesian"}
+
+
+# ── Session & Patient Endpoints ───────────────────────────────────────────────
+
+@app.get("/v1/sessions", tags=["session"])
+async def list_sessions(
+    user: UserContext = Depends(require_permission(Permission.SESSION_READ)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    allow_any = user.role in {Role.ADMIN, Role.AUDITOR}
+    async with mgr.session() as sess:
+        svc = SessionService(sess)
+        sessions = await svc.list_sessions_for_user(username=user.username, allow_any=allow_any)
+        return {"sessions": sessions}
+
+
+@app.post("/v1/sessions", tags=["session"])
+async def create_session(
+    req: CreateSessionRequest,
+    request: Request,
+    user: UserContext = Depends(require_permission(Permission.SESSION_CREATE)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    settings: Settings = request.app.state.settings
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            existing = await svc.sessions.get_by_id_for_read(req.session_id, user.user_id, allow_any=False)
+            if existing is not None:
+                raise HTTPException(status_code=409, detail="Session ID already exists")
+            model, state = await svc.get_or_create_owned_state(
+                session_id=req.session_id, owner_username=user.username, default_organ=req.organ
+            )
+            orc = AgentOrchestrator(state, settings=settings)
+            profile = await orc.run_input_agent({
+                "patient_id": req.session_id,
+                "age": req.age,
+                "organ": req.organ,
+                "comorbidities": req.comorbidities,
+                "scan_metadata": {"source": "synthetic_research_profile"},
+            })
+            anatomy = await orc.run_anatomy_agent(profile)
+            await svc.sync_session_snapshot(model, state)
+            await svc.system_events.record(
+                source="backend",
+                severity="INFO",
+                event_type="SESSION_CREATED",
+                correlation_id=get_request_id(),
+                actor_username=user.username,
+                details={"session_id": req.session_id, "organ": req.organ},
+            )
+            await sess.commit()
+            return {"session_id": req.session_id, "organ": req.organ, "anatomy_model": anatomy}
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+
+
+@app.get("/v1/sessions/{session_id}", tags=["session"])
+async def get_session_detail(
+    session_id: str,
+    user: UserContext = Depends(require_permission(Permission.SESSION_READ)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    allow_any = user.role in {Role.ADMIN, Role.AUDITOR}
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            model = await svc.sessions.get_by_id_for_read(session_id, user.user_id, allow_any=allow_any)
+            if model is None:
+                raise HTTPException(status_code=404, detail="Session not found")
+            return {
+                "session_id": model.id,
+                "patient_id": model.patient_reference,
+                "organ": model.organ,
+                "status": model.status,
+                "patient_profile": model.patient_profile,
+                "anatomy_model": model.anatomy_snapshot,
+                "action_counter": model.action_counter,
+            }
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail="Access denied") from exc
 
 
 @app.get("/v1/patient/demo", tags=["patient"])
-async def get_demo_patient(request: Request):
+async def get_demo_patient(
+    request: Request,
+    _user: UserContext = Depends(require_permission(Permission.SESSION_READ)),
+):
     settings: Settings = request.app.state.settings
     demo_data: dict = request.app.state.demo_data
     orc = AgentOrchestrator(SimulationState(), settings=settings)
@@ -203,7 +378,7 @@ async def get_demo_patient(request: Request):
 async def load_patient(
     data: PatientDataRequest,
     request: Request,
-    current_user: str = Depends(get_current_user),
+    user: UserContext = Depends(require_permission(Permission.SESSION_CREATE)),
 ):
     mgr = get_db_manager()
     if mgr is None:
@@ -213,7 +388,7 @@ async def load_patient(
         async with mgr.session() as sess:
             svc = SessionService(sess)
             model, state = await svc.get_or_create_owned_state(
-                session_id=data.patient_id, owner_username=current_user, default_organ=data.organ
+                session_id=data.patient_id, owner_username=user.username, default_organ=data.organ
             )
             orc = AgentOrchestrator(state, settings=settings)
             profile = await orc.run_input_agent(data.model_dump())
@@ -222,14 +397,14 @@ async def load_patient(
             await sess.commit()
             return {"patient_id": data.patient_id, "anatomy_model": anatomy, "status": "loaded"}
     except OwnershipError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=403, detail="Access denied") from exc
 
 
 @app.post("/v1/simulate", tags=["simulation"])
 async def simulate_action(
     req: SimulateRequest,
     request: Request,
-    current_user: str = Depends(get_current_user),
+    user: UserContext = Depends(require_permission(Permission.SIMULATE_EXECUTE)),
 ):
     mgr = get_db_manager()
     if mgr is None:
@@ -243,8 +418,13 @@ async def simulate_action(
         async with mgr.session() as sess:
             svc = SessionService(sess)
             model, state = await svc.get_or_create_owned_state(
-                session_id=session_id, owner_username=current_user
+                session_id=session_id, owner_username=user.username
             )
+            if bridge is not None:
+                hwm = await svc.sessions.get_action_high_water_marks()
+                if session_id in hwm:
+                    bridge.replay_cache.seed_session_sequence(session_id, hwm[session_id])
+
             orc = AgentOrchestrator(
                 state,
                 settings=settings,
@@ -264,64 +444,135 @@ async def simulate_action(
             )
             await svc.sync_session_snapshot(model, state)
             await svc.persist_pipeline_outcome(model=model, pipeline_result=result)
+            await svc.system_events.record(
+                source="backend",
+                severity="WARNING" if not result["can_proceed"] else "INFO",
+                event_type="SIMULATION_DECISION_COMMITTED",
+                correlation_id=str(result["correlation_id"]),
+                actor_username=user.username,
+                details={
+                    "session_id": session_id,
+                    "action_id": result["action_id"],
+                    "final_decision": result["compliance_status"],
+                    "can_proceed": result["can_proceed"],
+                },
+            )
             await sess.commit()
             return result
     except OwnershipError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=403, detail="Access denied") from exc
     except HTTPException:
         raise
     except Exception as exc:
         log.error("pipeline_or_db_error", extra={"error": str(exc)})
-        raise HTTPException(status_code=503, detail=f"Simulation persistence failed: {exc}") from exc
+        raise HTTPException(status_code=503, detail="Simulation persistence failed") from exc
 
+
+# ── Audit, Reconstruction & Reporting Endpoints ───────────────────────────────
 
 @app.get("/v1/audit-log", tags=["audit"])
 async def get_audit_log(
     patient_id: str = "DEMO",
-    page: int = 1,
-    per_page: int = 50,
-    current_user: str = Depends(get_current_user),
+    page: int = Query(1, ge=1),
+    per_page: int = Query(50, ge=1, le=200),
+    user: UserContext = Depends(require_permission(Permission.AUDIT_READ)),
 ):
     mgr = get_db_manager()
     if mgr is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
+    allow_any = user.role in {Role.ADMIN, Role.AUDITOR}
     try:
         async with mgr.session() as sess:
             svc = SessionService(sess)
             return await svc.get_audit_log(
-                session_id=patient_id, owner_username=current_user, page=page, per_page=per_page
+                session_id=patient_id,
+                owner_username=user.username,
+                allow_any=allow_any,
+                page=page,
+                per_page=per_page,
             )
     except OwnershipError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=403, detail="Access denied") from exc
 
 
-@app.get("/v1/report", tags=["report"])
-async def get_report(
-    request: Request,
-    patient_id: str = "DEMO",
-    current_user: str = Depends(get_current_user),
+@app.get("/v1/audit/reconstruct/{correlation_id}", tags=["observability"])
+async def reconstruct_action(
+    correlation_id: str,
+    user: UserContext = Depends(require_permission(Permission.AUDIT_READ)),
 ):
     mgr = get_db_manager()
     if mgr is None:
         raise HTTPException(status_code=503, detail="Database unavailable")
-    settings: Settings = request.app.state.settings
+    async with mgr.session() as sess:
+        svc = SessionService(sess)
+        trace = await svc.audits.reconstruct_by_correlation_id(correlation_id)
+        if trace["session"] is None:
+            raise HTTPException(status_code=404, detail="Correlation trace not found")
+        if user.role not in {Role.ADMIN, Role.AUDITOR} and trace["session"]["owner_user_id"] != user.user_id:
+            raise HTTPException(status_code=403, detail="Access denied")
+        return trace
+
+
+@app.get("/v1/system-events", tags=["observability"])
+async def list_system_events(
+    source: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(50, ge=1, le=200),
+    _user: UserContext = Depends(require_permission(Permission.SYSTEM_DIAGNOSTICS)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    async with mgr.session() as sess:
+        svc = SessionService(sess)
+        total, rows = await svc.system_events.list_events(
+            source=source, offset=(page - 1) * per_page, limit=per_page
+        )
+        return {
+            "total": total,
+            "events": [
+                {
+                    "id": r.id,
+                    "source": r.source,
+                    "severity": r.severity,
+                    "event_type": r.event_type,
+                    "correlation_id": r.correlation_id,
+                    "actor_username": r.actor_username,
+                    "details": r.details,
+                    "created_at": r.created_at.isoformat(),
+                }
+                for r in rows
+            ],
+        }
+
+
+@app.get("/v1/report", tags=["report"])
+async def get_report(
+    patient_id: str = "DEMO",
+    user: UserContext = Depends(require_permission(Permission.REPORT_EXPORT)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    allow_any = user.role in {Role.ADMIN, Role.AUDITOR}
     try:
         async with mgr.session() as sess:
             svc = SessionService(sess)
-            _, state = await svc.get_or_create_owned_state(
-                session_id=patient_id, owner_username=current_user
+            report = await svc.generate_durable_report(
+                session_id=patient_id, username=user.username, allow_any=allow_any
             )
-            orc = AgentOrchestrator(state, settings=settings)
-            return orc.generate_report()
+            if report is None:
+                raise HTTPException(status_code=404, detail="Session not found")
+            return report
     except OwnershipError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=403, detail="Access denied") from exc
 
 
 @app.post("/v1/reset", tags=["session"])
 async def reset_simulation(
     request: Request,
     patient_id: str = "DEMO",
-    current_user: str = Depends(get_current_user),
+    user: UserContext = Depends(require_permission(Permission.SESSION_CREATE)),
 ):
     mgr = get_db_manager()
     if mgr is None:
@@ -330,9 +581,9 @@ async def reset_simulation(
     try:
         async with mgr.session() as sess:
             svc = SessionService(sess)
-            await svc.delete_session(session_id=patient_id, owner_username=current_user)
+            await svc.delete_session(session_id=patient_id, owner_username=user.username)
             model, state = await svc.get_or_create_owned_state(
-                session_id=patient_id, owner_username=current_user
+                session_id=patient_id, owner_username=user.username
             )
             orc = AgentOrchestrator(state, settings=settings)
             await _load_demo(orc, request.app.state.demo_data)
@@ -340,13 +591,13 @@ async def reset_simulation(
             await sess.commit()
             return {"status": "reset", "session_id": patient_id}
     except OwnershipError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=403, detail="Access denied") from exc
 
 
 @app.delete("/v1/sessions/{session_id}", tags=["session"])
 async def delete_session_endpoint(
     session_id: str,
-    current_user: str = Depends(get_current_user),
+    user: UserContext = Depends(require_permission(Permission.SESSION_DELETE)),
 ):
     mgr = get_db_manager()
     if mgr is None:
@@ -354,13 +605,93 @@ async def delete_session_endpoint(
     try:
         async with mgr.session() as sess:
             svc = SessionService(sess)
-            deleted = await svc.delete_session(session_id=session_id, owner_username=current_user)
+            deleted = await svc.delete_session(session_id=session_id, owner_username=user.username)
             await sess.commit()
             if not deleted:
                 raise HTTPException(status_code=404, detail="Session not found")
             return {"status": "deleted", "session_id": session_id}
     except OwnershipError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(status_code=403, detail="Access denied") from exc
+
+
+# ── Admin User Management Endpoints ───────────────────────────────────────────
+
+@app.get("/v1/admin/users", tags=["admin"])
+async def admin_list_users(
+    _admin: UserContext = Depends(require_permission(Permission.USER_MANAGE)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    async with mgr.session() as sess:
+        rows = await SessionService(sess).users.list_all()
+        return {
+            "users": [
+                {
+                    "id": u.id,
+                    "username": u.username,
+                    "full_name": u.full_name,
+                    "role": u.role,
+                    "is_active": u.is_active,
+                }
+                for u in rows
+            ]
+        }
+
+
+@app.post("/v1/admin/users", status_code=201, tags=["admin"])
+async def admin_create_user(
+    req: AdminCreateUserRequest,
+    admin: UserContext = Depends(require_permission(Permission.USER_MANAGE)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    if await get_user(req.username):
+        raise HTTPException(status_code=409, detail="Username already exists")
+    await create_user(
+        username=req.username,
+        hashed_password=get_password_hash(req.password),
+        full_name=req.full_name,
+        role=req.role,
+    )
+    async with mgr.session() as sess:
+        await SessionService(sess).system_events.record(
+            source="auth",
+            severity="INFO",
+            event_type="ADMIN_USER_CREATED",
+            correlation_id=get_request_id(),
+            actor_username=admin.username,
+            details={"created_username": req.username, "role": req.role},
+        )
+        await sess.commit()
+    return {"username": req.username, "role": req.role, "is_active": True}
+
+
+@app.patch("/v1/admin/users/{username}/status", tags=["admin"])
+async def admin_update_user_status(
+    username: str,
+    req: AdminUserStatusRequest,
+    admin: UserContext = Depends(require_permission(Permission.USER_MANAGE)),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    async with mgr.session() as sess:
+        svc = SessionService(sess)
+        updated = await svc.users.set_active(username, req.is_active)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        await svc.system_events.record(
+            source="auth",
+            severity="WARNING",
+            event_type="ADMIN_USER_STATUS_CHANGED",
+            correlation_id=get_request_id(),
+            actor_username=admin.username,
+            details={"target_username": username, "is_active": req.is_active},
+        )
+        await sess.commit()
+        return {"username": updated.username, "is_active": updated.is_active}
 
 
 @app.exception_handler(Exception)

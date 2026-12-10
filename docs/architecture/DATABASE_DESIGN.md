@@ -105,3 +105,11 @@ erDiagram
 - **Session Concurrency:** Replace Phase 0's whole-blob `INSERT OR REPLACE` with `SELECT ... FOR UPDATE` (PostgreSQL) or optimistic `version` column locking so concurrent actions on the same session never overwrite each other.
 - **Append-Only Audit Table:** `AUDIT_EVENTS` and `SYSTEM_EVENTS` are strictly `INSERT`-only. In PostgreSQL, revoke `UPDATE`/`DELETE` on `audit_entries` for the application DB role and enforce via trigger.
 - **Migrations & Backups:** Managed via **Alembic** (SQLAlchemy 2.x async core/ORM); automated `pg_dump` / WAL archiving for production PostgreSQL.
+
+
+---
+
+## Phase 14 Schema Extensions
+- **Migration `0002_system_events.py` (`SystemEventModel`):** Adds `system_events` (`id`, `correlation_id`, `session_id`, `actor_username`, `category`, `severity`, `event_name`, `details_json`, `created_at`) for structured security/lifecycle/simulation telemetry.
+- **Durable Reports (`SessionService.generate_durable_report`):** `/v1/report` queries `SessionModel`, `SimulationActionModel`, and `AuditEventModel` directly from SQL, surviving restarts.
+- **Replay High-Water Marks (`SimulationActionRepository.get_action_high_water_marks`):** Seeds `ReplayProtectionCache` from persisted `MAX(qnx_sequence)` per session at startup.

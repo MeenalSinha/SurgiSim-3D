@@ -27,3 +27,14 @@
 | **Policy Substitution / Config Tampering** | Modifying `compliance_rules.json` or `risk_models.json` | Startup schema validation + canonical `policy_sha256` parity check between Host and QNX; mismatch triggers `FAIL_CLOSED`. |
 | **Audit-Log Tampering** | Overwriting `audit_entries` (`INSERT OR REPLACE` in Phase 0) | Append-only `AUDIT_EVENTS` table (`UPDATE`/`DELETE` revoked/blocked by trigger). |
 | **Resource Exhaustion / DoS** | Flooding `/v1/token` or `/v1/simulate` | Rate limiting on both `/v1/token` and `/v1/simulate`; bounded `payload_len` (`<= 16 KB`) in `qnx_gateway`; bounded `max_sessions`. |
+
+
+---
+
+## Phase 12 Threat Mitigations Implemented
+- **Hardcoded Default Admin Password (`TD-001`):** Removed `"surgisim_admin"` fallback from `backend/core/seeding.py` and auto-login from `frontend/src/App.jsx`; requires `BOOTSTRAP_ADMIN_PASSWORD` (>= 12 chars) or `--bootstrap`.
+- **Static JWT Fallback (`TD-002`):** Replaced with per-process CSPRNG `_EPHEMERAL_DEV_SECRET` in dev/test and mandatory `JWT_SECRET` in production, plus `iss`, `aud`, `iat`, `nbf`, `exp`, `sub`, `jti` claim validation (`backend/core/security.py`).
+- **RBAC & Account Deactivation (`backend/core/rbac.py`, `backend/api/auth.py`):** Enforces least-privilege permissions across `admin`, `researcher`, and `auditor`, and blocks deactivated users (`403`).
+- **Rate-Limit & Header Hardening (`backend/middleware/rate_limit.py`, `backend/main.py`):** Route-specific limits (`/v1/token`, `/v1/simulate`, `/v1/report`), `trust_proxy_headers=False`, and HTTP security headers.
+- **Persistent Replay High-Water Mark (`P911-007`):** Startup `lifespan` seeds `ReplayProtectionCache` from persisted `MAX(qnx_sequence)` per session.
+- **Native QNX Peer Auth (`P58-004`):** `qnx_ipc.c` and `qnx_supervisor/main.c` capture `_msg_info.pid` + `ConnectClientInfo` UID on QNX for privileged IPC (`SURGISIM_MSG_FAULT_INHIBIT`, `SURGISIM_MSG_SHUTDOWN_REQUEST`); host-compiled (`BLOCKED` for live QNX execution).

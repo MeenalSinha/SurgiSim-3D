@@ -192,3 +192,17 @@ class LegacyMigrationQuarantineModel(Base):
     problem_description: Mapped[str] = mapped_column(Text, nullable=False)
     admin_action_required: Mapped[str] = mapped_column(Text, nullable=False)
     quarantined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
+
+
+class SystemEventModel(Base):
+    """Operational and security telemetry events separate from clinical simulation audits."""
+    __tablename__ = "system_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    actor_username: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)

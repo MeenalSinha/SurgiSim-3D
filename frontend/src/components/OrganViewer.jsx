@@ -2,6 +2,7 @@ import React, { useRef, useState, useCallback, useMemo, Suspense } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { OrbitControls, Html } from '@react-three/drei'
 import * as THREE from 'three'
+import { formatPoint3D, getZoneDisplayRadius } from '../utils/geometry'
 
 const ZONE_COLORS = {
   critical: '#dc2626',
@@ -121,11 +122,12 @@ function KidneyMesh({ onClick, loading }) {
   )
 }
 
-// Critical zone sphere
+// Critical zone sphere — rendered at 1:1 backend patient_adjusted_radius parity
 function CriticalZone({ zone }) {
   const color = ZONE_COLORS[zone.criticality] || '#64748b'
   const [hovered, setHovered] = useState(false)
   const { x, y, z } = zone.center
+  const radius = getZoneDisplayRadius(zone)
 
   return (
     <group position={[x, y, z]}>
@@ -133,7 +135,7 @@ function CriticalZone({ zone }) {
         onPointerOver={(e) => { e.stopPropagation(); setHovered(true) }}
         onPointerOut={() => setHovered(false)}
       >
-        <sphereGeometry args={[zone.radius * 0.75, 16, 16]} />
+        <sphereGeometry args={[radius, 16, 16]} />
         <meshStandardMaterial
           color={color}
           transparent
@@ -141,7 +143,7 @@ function CriticalZone({ zone }) {
         />
       </mesh>
       <mesh>
-        <sphereGeometry args={[zone.radius * 0.77, 12, 12]} />
+        <sphereGeometry args={[radius * 1.02, 12, 12]} />
         <meshBasicMaterial color={color} wireframe transparent opacity={hovered ? 0.7 : 0.4} />
       </mesh>
       {hovered && (
@@ -188,12 +190,10 @@ function Scene({ anatomyModel, onAction, lastResult, loading, incisionPoints }) 
   const handleClick = useCallback((e) => {
     if (loading) return
     e.stopPropagation()
-    const pt = e.point
-    onAction(
-      parseFloat(pt.x.toFixed(4)),
-      parseFloat(pt.y.toFixed(4)),
-      parseFloat(pt.z.toFixed(4))
-    )
+    const pt = formatPoint3D(e.point)
+    if (pt) {
+      onAction(pt.x, pt.y, pt.z)
+    }
   }, [loading, onAction])
 
   const riskColor = lastResult

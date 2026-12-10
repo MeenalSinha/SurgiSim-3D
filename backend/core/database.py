@@ -9,7 +9,7 @@ from alembic.config import Config as AlembicConfig
 from sqlalchemy import text
 
 from core.config import Settings, get_settings
-from db.engine import DatabaseManager, get_db_manager, init_db_manager
+from db.engine import DatabaseManager, clear_db_manager, get_db_manager, init_db_manager
 from db.repositories import UserRepository
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +45,7 @@ async def close_db() -> None:
     mgr = get_db_manager()
     if mgr is not None:
         await mgr.dispose()
+        clear_db_manager()
 
 
 async def create_user(username: str, hashed_password: str, full_name: str = "", role: str = "researcher") -> None:

@@ -1,6 +1,9 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
-import { surgisimAPI } from './utils/api'
+import { surgisimAPI, getStoredToken, setStoredToken, setUnauthorizedHandler } from './utils/api'
+import LoginView from './components/LoginView'
 import Header from './components/Header'
+import QnxSafetyBanner from './components/QnxSafetyBanner'
+import SessionManager from './components/SessionManager'
 import Sidebar from './components/Sidebar'
 import OrganViewer from './components/OrganViewer'
 import RiskPanel from './components/RiskPanel'
@@ -12,72 +15,187 @@ import AgentPipeline from './components/AgentPipeline'
 import StatusBar from './components/StatusBar'
 
 export default function App() {
-  const [patientData, setPatientData]   = useState(null)
+  const [user, setUser] = useState(null)
+  const [authChecked, setAuthChecked] = useState(false)
+  const [activeView, setActiveView] = useState('workspace')
+
+  const [sessions, setSessions] = useState([])
+  const [organs, setOrgans] = useState([])
+  const [activeSessionId, setActiveSessionId] = useState(null)
+
+  const [patientData, setPatientData] = useState(null)
   const [anatomyModel, setAnatomyModel] = useState(null)
-  const [lastResult, setLastResult]     = useState(null)
-  const [auditLog, setAuditLog]         = useState([])
-  const [activeTab, setActiveTab]       = useState('risk')
-  const [loading, setLoading]           = useState(false)
-  const [initializing, setInitializing] = useState(true)
-  const [showReport, setShowReport]     = useState(false)
-  const [report, setReport]             = useState(null)
-  const [error, setError]               = useState(null)
+  const [lastResult, setLastResult] = useState(null)
+  const [auditLog, setAuditLog] = useState([])
+  const [healthData, setHealthData] = useState(null)
+  const [systemEvents, setSystemEvents] = useState([])
+
+  const [activeTab, setActiveTab] = useState('risk')
+  const [loading, setLoading] = useState(false)
+  const [showReport, setShowReport] = useState(false)
+  const [report, setReport] = useState(null)
+  const [error, setError] = useState(null)
   const [pipelineActive, setPipelineActive] = useState(false)
-  const [actionCount, setActionCount]   = useState(0)
+  const [actionCount, setActionCount] = useState(0)
 
-  // Prevent double-click race condition
   const pendingRef = useRef(false)
+  const activeSessionRef = useRef(null)
 
-  // ── Load demo patient on mount ──────────────────────────────────────────────
-  useEffect(() => {
-    const init = async () => {
-      try {
-        // Initialize session (Production initialization flow)
-        const demoUser = import.meta.env.VITE_DEMO_USER || 'admin'
-        const demoPass = import.meta.env.VITE_DEMO_PASS || 'surgisim_admin'
-        
-        const loginRes = await surgisimAPI.login(demoUser, demoPass)
-        localStorage.setItem('surgisim_token', loginRes.data.access_token)
-
-        const res = await surgisimAPI.loadDemoPatient()
-        setPatientData(res.data)
-        setAnatomyModel(res.data.anatomy_model)
-        setError(null)
-      } catch (e) {
-        setError(
-          e.message.includes('Network')
-            ? 'Backend not reachable on port 8000. Ensure SurgiSim server is running.'
-            : `Initialization failed: ${e.message}`
-        )
-      } finally {
-        setInitializing(false)
-      }
-    }
-    init()
+  const clearSessionState = useCallback(() => {
+    setPatientData(null)
+    setAnatomyModel(null)
+    setLastResult(null)
+    setAuditLog([])
+    setActionCount(0)
+    setReport(null)
+    setShowReport(false)
   }, [])
 
-  // ── Core surgical action handler ────────────────────────────────────────────
+  const handleLogout = useCallback(() => {
+    setStoredToken(null)
+    setUser(null)
+    setSessions([])
+    setActiveSessionId(null)
+    activeSessionRef.current = null
+    clearSessionState()
+    setError(null)
+  }, [clearSessionState])
+
+  useEffect(() => {
+    setUnauthorizedHandler(handleLogout)
+  }, [handleLogout])
+
+  const loadWorkspaceData = useCallback(async (preferredSessionId = null) => {
+    const [healthRes, organsRes, sessRes] = await Promise.all([
+      surgisimAPI.healthCheck().catch((e) => ({ data: { status: 'unhealthy', error: e.message } })),
+      surgisimAPI.listOrgans().catch(() => ({ data: { organs: [] } })),
+      surgisimAPI.listSessions().catch(() => ({ data: { sessions: [] } })),
+    ])
+    setHealthData(healthRes.data)
+    setOrgans(organsRes.data?.organs || [])
+    const list = sessRes.data?.sessions || []
+    setSessions(list)
+
+    const targetId = preferredSessionId || list[0]?.session_id || null
+    if (targetId) {
+      activeSessionRef.current = targetId
+      setActiveSessionId(targetId)
+      const [detRes, logRes] = await Promise.all([
+        surgisimAPI.getSession(targetId),
+        surgisimAPI.getAuditLog(targetId),
+      ])
+      if (activeSessionRef.current === targetId) {
+        setPatientData(detRes.data.patient_profile || detRes.data)
+        setAnatomyModel(detRes.data.anatomy_model || null)
+        setActionCount(detRes.data.action_counter || 0)
+        setAuditLog(logRes.data?.entries || [])
+      }
+    }
+  }, [])
+
+  // Restore authenticated session ONLY if valid JWT is present in sessionStorage (never auto-login)
+  useEffect(() => {
+    const token = getStoredToken()
+    if (!token) {
+      setAuthChecked(true)
+      return
+    }
+    surgisimAPI
+      .me()
+      .then(async (res) => {
+        setUser(res.data)
+        await loadWorkspaceData()
+      })
+      .catch(() => {
+        setStoredToken(null)
+        setUser(null)
+      })
+      .finally(() => setAuthChecked(true))
+  }, [loadWorkspaceData])
+
+  const handleLogin = useCallback(async (username, password) => {
+    const res = await surgisimAPI.login(username, password)
+    setStoredToken(res.data.access_token)
+    const meRes = await surgisimAPI.me()
+    setUser(meRes.data)
+    setError(null)
+    await loadWorkspaceData()
+  }, [loadWorkspaceData])
+
+  const handleSelectSession = useCallback(async (sessionId) => {
+    setLoading(true)
+    setError(null)
+    clearSessionState()
+    activeSessionRef.current = sessionId
+    setActiveSessionId(sessionId)
+    try {
+      const [detRes, logRes] = await Promise.all([
+        surgisimAPI.getSession(sessionId),
+        surgisimAPI.getAuditLog(sessionId),
+      ])
+      if (activeSessionRef.current !== sessionId) return
+      setPatientData(detRes.data.patient_profile || detRes.data)
+      setAnatomyModel(detRes.data.anatomy_model || null)
+      setActionCount(detRes.data.action_counter || 0)
+      setAuditLog(logRes.data?.entries || [])
+      setActiveView('workspace')
+    } catch (e) {
+      setError(`Failed to load session ${sessionId}: ${e.message}`)
+    } finally {
+      setLoading(false)
+    }
+  }, [clearSessionState])
+
+  const handleCreateSession = useCallback(async (sessionId, organ, age) => {
+    setLoading(true)
+    try {
+      await surgisimAPI.createSession(sessionId, organ, age)
+      await loadWorkspaceData(sessionId)
+      setActiveView('workspace')
+    } finally {
+      setLoading(false)
+    }
+  }, [loadWorkspaceData])
+
+  const handleDeleteSession = useCallback(async (sessionId) => {
+    setLoading(true)
+    try {
+      await surgisimAPI.deleteSession(sessionId)
+      if (activeSessionRef.current === sessionId) {
+        clearSessionState()
+        setActiveSessionId(null)
+        activeSessionRef.current = null
+      }
+      await loadWorkspaceData()
+    } finally {
+      setLoading(false)
+    }
+  }, [clearSessionState, loadWorkspaceData])
+
   const handleSurgicalAction = useCallback(async (x, y, z) => {
-    if (loading || pendingRef.current) return
+    const sid = activeSessionRef.current
+    if (!sid || loading || pendingRef.current) return
     pendingRef.current = true
     setLoading(true)
     setPipelineActive(true)
     setError(null)
 
     try {
-      const res = await surgisimAPI.simulate(x, y, z)
+      const res = await surgisimAPI.simulate(x, y, z, 'incision', sid)
+      if (activeSessionRef.current !== sid) return
       const result = res.data
       setLastResult(result)
-      setActionCount(c => c + 1)
+      setActionCount((c) => c + 1)
 
-      // Fetch updated structured audit log
-      const logRes = await surgisimAPI.getAuditLog()
-      setAuditLog(logRes.data.entries || [])
+      const [logRes, healthRes] = await Promise.all([
+        surgisimAPI.getAuditLog(sid),
+        surgisimAPI.healthCheck().catch((e) => ({ data: { status: 'unhealthy', error: e.message } })),
+      ])
+      if (activeSessionRef.current !== sid) return
+      setAuditLog(logRes.data?.entries || [])
+      setHealthData(healthRes.data)
 
-      // Auto-navigate panel based on compliance outcome
-      if (result.compliance_status === 'BLOCKED') {
-        setActiveTab('compliance')
-      } else if (result.compliance_status === 'FLAGGED') {
+      if (result.compliance_status === 'BLOCKED' || result.compliance_status === 'FAIL_CLOSED' || result.compliance_status === 'FLAGGED') {
         setActiveTab('compliance')
       } else {
         setActiveTab('risk')
@@ -87,145 +205,200 @@ export default function App() {
     } finally {
       setLoading(false)
       pendingRef.current = false
-      setTimeout(() => setPipelineActive(false), 2200)
+      setTimeout(() => setPipelineActive(false), 1800)
     }
   }, [loading])
 
-  // ── Report ──────────────────────────────────────────────────────────────────
   const handleOpenReport = useCallback(async () => {
+    const sid = activeSessionRef.current
+    if (!sid) return
     try {
-      const res = await surgisimAPI.getReport()
+      const res = await surgisimAPI.getReport(sid)
       setReport(res.data)
       setShowReport(true)
     } catch (e) {
-      setError(`Report generation failed: ${e.message}`)
+      setError(`Report error: ${e.message}`)
     }
   }, [])
 
-  // ── Reset ───────────────────────────────────────────────────────────────────
   const handleReset = useCallback(async () => {
+    const sid = activeSessionRef.current
+    if (!sid || loading) return
+    setLoading(true)
     try {
-      setLoading(true)
-      await surgisimAPI.resetSimulation()
-      const res = await surgisimAPI.loadDemoPatient()
-      setPatientData(res.data)
-      setAnatomyModel(res.data.anatomy_model)
-      setLastResult(null)
-      setAuditLog([])
-      setActionCount(0)
-      setReport(null)
-      setShowReport(false)
-      setActiveTab('risk')
-      setError(null)
+      await surgisimAPI.resetSimulation(sid)
+      clearSessionState()
+      await handleSelectSession(sid)
     } catch (e) {
-      setError(`Reset failed: ${e.message}`)
+      setError(`Reset error: ${e.message}`)
     } finally {
       setLoading(false)
     }
+  }, [loading, clearSessionState, handleSelectSession])
+
+  const handleSelectView = useCallback(async (view) => {
+    setActiveView(view)
+    if (view === 'diagnostics') {
+      try {
+        const [h, se] = await Promise.all([
+          surgisimAPI.healthCheck().catch((e) => ({ data: { status: 'unhealthy', error: e.message } })),
+          surgisimAPI.getSystemEvents().catch(() => ({ data: { events: [] } })),
+        ])
+        setHealthData(h.data)
+        setSystemEvents(se.data?.events || [])
+      } catch {
+        // Ignore transient diagnostics fetch error
+      }
+    }
   }, [])
 
-  // ── Init screen ─────────────────────────────────────────────────────────────
-  if (initializing) {
+  if (!authChecked) {
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-50">
-        <div className="text-center">
-          <div className="w-8 h-8 border-2 border-blue-700 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm text-slate-600 font-mono">Initializing SurgiSim-3D...</p>
-          <p className="text-xs text-slate-400 mt-1">Loading patient profile and anatomy model</p>
-        </div>
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center text-xs font-mono text-slate-500">
+        Verifying session...
       </div>
     )
   }
 
-  const tabs = [
-    { id: 'risk',        label: 'Risk' },
-    { id: 'compliance',  label: 'Compliance' },
-    { id: 'explanation', label: 'Reasoning' },
-    { id: 'audit',       label: 'Audit' },
-  ]
+  if (!user) {
+    return <LoginView onLoginSuccess={handleLogin} />
+  }
+
+  const perms = new Set(user.permissions || [])
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50 overflow-hidden">
+    <div className="flex flex-col h-screen bg-slate-100 overflow-hidden select-none">
       <Header
+        user={user}
+        activeView={activeView}
+        onSelectView={handleSelectView}
         patientData={patientData}
         actionCount={actionCount}
         onReport={handleOpenReport}
         onReset={handleReset}
+        onLogout={handleLogout}
         loading={loading}
       />
 
-      {/* Error banner */}
+      <QnxSafetyBanner healthData={healthData} lastResult={lastResult} />
+
       {error && (
-        <div className="bg-red-50 border-b border-red-200 px-4 py-2 flex items-center justify-between gap-2 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
-            <p className="text-xs text-red-700 font-mono">{error}</p>
-          </div>
-          <button
-            onClick={() => setError(null)}
-            className="text-red-400 hover:text-red-600 flex-shrink-0"
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg>
+        <div role="alert" className="bg-red-50 border-b border-red-200 px-4 py-2 flex items-center justify-between flex-shrink-0">
+          <span className="text-xs text-red-700 font-medium">{error}</span>
+          <button type="button" onClick={() => setError(null)} className="text-xs text-red-500 hover:text-red-700 ml-4">
+            Dismiss
           </button>
         </div>
       )}
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left sidebar */}
-        <Sidebar patientData={patientData} anatomyModel={anatomyModel} />
-
-        {/* Center — 3D viewer */}
-        <div className="flex flex-col flex-1 overflow-hidden min-w-0">
-          <AgentPipeline active={pipelineActive} result={lastResult} />
-          <div className="flex-1 relative overflow-hidden">
-            <OrganViewer
-              anatomyModel={anatomyModel}
-              onAction={handleSurgicalAction}
-              lastResult={lastResult}
-              loading={loading}
-            />
-          </div>
-          <StatusBar lastResult={lastResult} loading={loading} actionCount={actionCount} />
+      {activeView === 'sessions' && (
+        <div className="flex-1 overflow-y-auto">
+          <SessionManager
+            sessions={sessions}
+            organs={organs}
+            activeSessionId={activeSessionId}
+            canCreate={perms.has('session:create')}
+            canDelete={perms.has('session:delete')}
+            onSelectSession={handleSelectSession}
+            onCreateSession={handleCreateSession}
+            onDeleteSession={handleDeleteSession}
+            loading={loading}
+          />
         </div>
-
-        {/* Right panel — analysis tabs */}
-        <div className="w-80 flex-shrink-0 flex flex-col border-l border-slate-200 bg-white overflow-hidden">
-          {/* Tab bar */}
-          <div className="flex border-b border-slate-200 bg-slate-50 flex-shrink-0">
-            {tabs.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 py-2 text-xs font-medium border-b-2 transition-colors relative ${
-                  activeTab === tab.id
-                    ? 'border-blue-700 text-blue-700 bg-white'
-                    : 'border-transparent text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {tab.label}
-                {/* Alert dot for blocked compliance */}
-                {tab.id === 'compliance' && lastResult?.compliance_status === 'BLOCKED' && (
-                  <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                )}
-              </button>
-            ))}
-          </div>
-
-          {/* Tab content */}
-          <div className="flex-1 overflow-y-auto">
-            {activeTab === 'risk'        && <RiskPanel result={lastResult} />}
-            {activeTab === 'compliance'  && <CompliancePanel result={lastResult} />}
-            {activeTab === 'explanation' && <ExplanationPanel result={lastResult} />}
-            {activeTab === 'audit'       && <AuditLog entries={auditLog} />}
-          </div>
-        </div>
-      </div>
-
-      {showReport && report && (
-        <ReportModal report={report} onClose={() => setShowReport(false)} />
       )}
+
+      {activeView === 'diagnostics' && (
+        <div className="flex-1 overflow-y-auto p-4 max-w-4xl mx-auto w-full space-y-4">
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
+            <h2 className="text-sm font-bold text-slate-800 mb-2">System Health &amp; Telemetry</h2>
+            <pre className="text-xs font-mono bg-slate-50 p-3 rounded border border-slate-200 overflow-x-auto">
+              {JSON.stringify(healthData, null, 2)}
+            </pre>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
+            <h2 className="text-sm font-bold text-slate-800 mb-2">Recent System &amp; Security Events</h2>
+            <div className="divide-y divide-slate-100 text-xs">
+              {systemEvents.map((ev) => (
+                <div key={ev.id} className="py-2 flex justify-between gap-3">
+                  <div>
+                    <span className="font-mono font-semibold text-slate-700">[{ev.source}] {ev.event_type}</span>
+                    <span className="ml-2 text-slate-500">corr: {ev.correlation_id}</span>
+                  </div>
+                  <span className="font-mono text-slate-400">{ev.severity}</span>
+                </div>
+              ))}
+              {systemEvents.length === 0 && <p className="text-slate-400 py-2">No system events logged.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeView === 'workspace' && (
+        <div className="flex flex-1 min-h-0 overflow-hidden">
+          <Sidebar patientData={patientData} anatomyModel={anatomyModel} lastResult={lastResult} />
+
+          <div className="flex flex-col flex-1 min-w-0 relative">
+            <div className="flex-1 min-h-0 relative">
+              {anatomyModel ? (
+                <OrganViewer
+                  anatomyModel={anatomyModel}
+                  onAction={perms.has('simulate:execute') ? handleSurgicalAction : () => {}}
+                  lastResult={lastResult}
+                  loading={loading}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full text-center p-6">
+                  <p className="text-sm font-semibold text-slate-700 mb-1">No Active Simulation Session</p>
+                  <p className="text-xs text-slate-500 mb-3">Select or create a session from the Sessions tab.</p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('sessions')}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 rounded hover:bg-blue-800"
+                  >
+                    Open Sessions
+                  </button>
+                </div>
+              )}
+            </div>
+            <AgentPipeline active={pipelineActive} lastResult={lastResult} />
+          </div>
+
+          <div className="w-80 flex-shrink-0 bg-white border-l border-slate-200 flex flex-col min-h-0">
+            <div className="flex border-b border-slate-200 flex-shrink-0 bg-slate-50">
+              {[
+                { id: 'risk', label: 'Risk' },
+                { id: 'compliance', label: 'Compliance' },
+                { id: 'explain', label: 'AI Reasoning' },
+                { id: 'audit', label: `Audit (${auditLog.filter((e) => e.compliance_decision).length})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex-1 py-2.5 text-xs font-medium transition-colors border-b-2 ${
+                    activeTab === t.id
+                      ? 'border-blue-600 text-blue-700 bg-white'
+                      : 'border-transparent text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto min-h-0">
+              {activeTab === 'risk' && <RiskPanel result={lastResult} />}
+              {activeTab === 'compliance' && <CompliancePanel result={lastResult} />}
+              {activeTab === 'explain' && <ExplanationPanel result={lastResult} />}
+              {activeTab === 'audit' && <AuditLog entries={auditLog} />}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <StatusBar lastResult={lastResult} actionCount={actionCount} />
+
+      {showReport && report && <ReportModal report={report} onClose={() => setShowReport(false)} />}
     </div>
   )
 }

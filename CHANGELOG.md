@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [2.1.0-alpha] - 2026-12-10 (SurgiSim-RT Phases 12–14)
+
+### Added
+- **Phase 12 Security & Access Control**:
+  - RBAC permission matrix (`admin`, `researcher`, `auditor`) via `backend/core/rbac.py` and `require_permission(...)`.
+  - `GET /v1/auth/me`, `/v1/admin/users` user creation & status toggle, and active-account verification (`403` when deactivated).
+  - Route-specific sliding-window rate limiting (`/v1/token`, `/v1/simulate`, `/v1/report`) with `Retry-After` and `TRUST_PROXY_HEADERS=False`.
+  - HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control`, `Content-Security-Policy`).
+  - Persistent replay high-water mark seeding (`P911-007`) from `simulation_actions` on startup.
+  - Native QNX IPC peer authentication (`P58-004`) via `_msg_info.pid` + `ConnectClientInfo` UID verification in `qnx_ipc.c` and `qnx_supervisor/main.c`.
+- **Phase 13 Frontend & 3D Visualization Upgrade**:
+  - `LoginView.jsx`, `SessionManager.jsx`, `QnxSafetyBanner.jsx`, `frontend/src/utils/geometry.js` (`1:1` risk-radius parity `TD-006`).
+  - Dynamic `/v1/organs` selector, correlation-linked `AuditLog.jsx`, and Vitest 2.1.9 + React Testing Library + ESLint 8 test/lint toolchain.
+- **Phase 14 Auditability & Observability**:
+  - End-to-end `correlation_id` propagation across HTTP, Seven-Agent pipeline, QNX bridge, and SQL tables.
+  - Alembic migration `0002_system_events.py` (`SystemEventModel`, `SystemEventRepository`, `GET /v1/system-events`).
+  - `GET /v1/audit/reconstruct/{correlation_id}` trace reconstruction endpoint.
+  - Durable DB-reconstructed `GET /v1/report` (`TD-012`) and deep `/v1/health` probe returning `503` on DB outage (`TD-013`).
+
+### Removed / Fixed
+- Removed hardcoded fallback admin password (`"surgisim_admin"`, `TD-001`) and static JWT fallback secret (`TD-002`).
+- Removed frontend auto-login and embedded admin credentials from `frontend/src/App.jsx`.
+
 ## [2.0.0-alpha] - 2026-12-10 (SurgiSim-RT Phases 2–11)
 
 ### Added

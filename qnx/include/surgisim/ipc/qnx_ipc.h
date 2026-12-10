@@ -13,6 +13,9 @@ typedef struct {
     void *attach_handle; /* name_attach_t * on QNX */
     int chid;
     char service_name[SURGISIM_IPC_MAX_TEXT];
+    uint32_t last_peer_pid;
+    uint32_t last_peer_uid;
+    bool last_peer_valid;
 } surgisim_ipc_server_t;
 
 typedef struct {
