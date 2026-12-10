@@ -42,10 +42,34 @@ class DecisionArbitrator:
         qnx_decision: Optional[QnxSafetyDecision] = None,
         qnx_error: Optional[Exception] = None,
     ) -> FinalArbitrationResult:
-        analytical_outcome = str(
-            analytical_compliance.get("compliance_status", "BLOCKED")
-        ).upper()
-        analytical_can_proceed = bool(analytical_compliance.get("can_proceed", False))
+        raw_status = analytical_compliance.get("compliance_status")
+        if not isinstance(raw_status, str) or not raw_status.strip():
+            return FinalArbitrationResult(
+                correlation_id=correlation_id,
+                session_id=session_id,
+                action_id=action_id,
+                analytical_outcome="INVALID",
+                qnx_outcome="UNAVAILABLE",
+                final_decision="FAIL_CLOSED",
+                can_proceed=False,
+                fail_closed_triggered=True,
+                arbitration_reason="Fail-closed: missing or invalid analytical compliance_status",
+            )
+        analytical_outcome = raw_status.strip().upper()
+        raw_can_proceed = analytical_compliance.get("can_proceed")
+        if not isinstance(raw_can_proceed, bool):
+            return FinalArbitrationResult(
+                correlation_id=correlation_id,
+                session_id=session_id,
+                action_id=action_id,
+                analytical_outcome=analytical_outcome,
+                qnx_outcome="UNAVAILABLE",
+                final_decision="FAIL_CLOSED",
+                can_proceed=False,
+                fail_closed_triggered=True,
+                arbitration_reason="Fail-closed: non-boolean analytical can_proceed rejected",
+            )
+        analytical_can_proceed = raw_can_proceed
 
         # 1. QNX error or absent QNX decision ALWAYS fails closed
         if qnx_error is not None or qnx_decision is None:

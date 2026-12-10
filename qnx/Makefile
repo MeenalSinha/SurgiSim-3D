@@ -25,6 +25,8 @@ COMMON_SRCS := \
 	src/common/time_util.c \
 	src/logging/logger.c \
 	src/crypto/sha256.c \
+	src/crypto/hmac_sha256.c \
+	src/gateway/tcp_bridge.c \
 	src/config/json_min.c \
 	src/config/runtime_config.c \
 	src/config/policy_config.c \
@@ -45,6 +47,7 @@ TESTS := \
 	$(OUT_DIR)/test_foundation \
 	$(OUT_DIR)/test_protocol \
 	$(OUT_DIR)/test_safety_and_telemetry \
+	$(OUT_DIR)/test_gateway_bridge \
 	$(OUT_DIR)/test_qnx_ipc
 
 .PHONY: all clean check-env tests

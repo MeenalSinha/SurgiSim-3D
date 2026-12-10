@@ -19,9 +19,15 @@
 - **FastAPI Integration (`backend/main.py`, `backend/agents/orchestrator.py`):**
   - `lifespan` initializes and cleanly closes `QnxBridgeClient`; `/v1/simulate` enforces `require_qnx=settings.qnx_bridge_enabled` via `DecisionArbitrator`.
 
+- **Native QNX C11 TCP-to-IPC Gateway (`qnx/`):**
+  - [hmac_sha256.c](../../qnx/src/crypto/hmac_sha256.c) & [hmac_sha256.h](../../qnx/include/surgisim/crypto/hmac_sha256.h): Standard RFC 2104 HMAC-SHA256 over FIPS 180-4 SHA-256 with constant-time verification and zeroized key buffers.
+  - [tcp_bridge.c](../../qnx/src/gateway/tcp_bridge.c) & [tcp_bridge.h](../../qnx/include/surgisim/gateway/tcp_bridge.h): Portable `SRT1` frame parser/encoder translating TCP JSON (`ACTION_PROPOSAL`, `HEALTH_REQ`) to/from native QNX IPC (`SURGISIM_MSG_ACTION_PROPOSAL`, `SURGISIM_MSG_SAFETY_DECISION`, `SURGISIM_MSG_HEALTH_REQUEST`, `SURGISIM_MSG_HEALTH_RESPONSE`).
+  - [qnx_gateway/main.c](../../qnx/apps/qnx_gateway/main.c): Implements `#ifdef __QNX__` POSIX TCP listener + native IPC forwarding (configured via `tcp_listen_host`, `tcp_listen_port`, and `hmac_key_env_var`, refusing to start if HMAC key `< 32` bytes), while preserving `--ping` diagnostic mode.
+
 ---
 
 ## 2. Verification Evidence
-- `backend/tests/test_phase9_bridge_and_arbitration.py`: Framing, cross-language byte vector, HMAC tamper, weak key rejection, partial TCP reads/EOF, replay/stale detection, policy mismatch, timeout, unavailable server, concurrent requests, and full arbitration matrix all **PASSED**.
+- `qnx/tests/unit/test_gateway_bridge.c`: C11 cross-language `SRT1` + `HMAC-SHA256` golden vector and TCP-to-IPC translation **PASSED** in CMake Debug & Release (`/W4 /WX`).
+- `backend/tests/test_phase9_bridge_and_arbitration.py`: Framing, cross-language byte vector, HMAC tamper, weak key rejection, partial TCP reads/EOF, replay/stale detection, policy mismatch, timeout, unavailable server, concurrent requests, non-boolean `can_proceed` rejection, and full arbitration matrix all **PASSED**.
 - `backend/tests/test_cross_phase_integration.py`: Live `httpx.AsyncClient` ASGI flow against deterministic local TCP test server verified `ALLOW`, `BLOCK`, `tampered HMAC`, `policy mismatch`, `deadline_miss`, and `server stopped -> FAIL_CLOSED`.
 - **Live QNX QEMU Verification:** **BLOCKED** (QNX SDP 8.0 & QEMU not installed on host).

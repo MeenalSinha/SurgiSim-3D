@@ -7,11 +7,15 @@
 ---
 
 ## 1. Executive Summary
-1. **Phases 5–8 Pre-Upgrade Gate Passed:** Re-verified in [PHASE_5_TO_8_PRE_UPGRADE_VERIFICATION.md](PHASE_5_TO_8_PRE_UPGRADE_VERIFICATION.md) — Debug & Release CTest suites (`test_foundation`, `test_protocol`, `test_safety_and_telemetry`) pass with 0 warnings; `test_qnx_ipc` skips honestly (`77`); QNX `qcc`/QEMU remains blocked pending SDK/QEMU provisioning.
-2. **Phases 9–11 Implemented & Verified:**
-   - **Phase 9:** `QnxBridgeClient` (`SRT1` binary TCP framing + constant-time HMAC-SHA256 + bounded replay protection) and fail-closed `DecisionArbitrator` integrated into FastAPI `/v1/simulate`.
+1. **Phases 5–8 Pre-Upgrade Gate Passed:** Re-verified in [PHASE_5_TO_8_PRE_UPGRADE_VERIFICATION.md](PHASE_5_TO_8_PRE_UPGRADE_VERIFICATION.md) — Debug & Release CTest suites (`test_foundation`, `test_protocol`, `test_safety_and_telemetry`, `test_gateway_bridge`) pass with 0 warnings; `test_qnx_ipc` skips honestly (`77`); QNX `qcc`/QEMU remains blocked pending SDK/QEMU provisioning.
+2. **Phases 9–11 Implemented, Audited & Verified:**
+   - **Phase 9:** `QnxBridgeClient` (`SRT1` binary TCP framing + constant-time HMAC-SHA256 + bounded replay protection), fail-closed `DecisionArbitrator` (with strict boolean `can_proceed` check), mandatory production `qnx_expected_policy_sha256`, AND C11 native `SRT1`+`HMAC-SHA256` TCP-to-IPC bridge (`qnx/src/crypto/hmac_sha256.c`, `qnx/src/gateway/tcp_bridge.c`, `qnx/apps/qnx_gateway/main.c`).
    - **Phase 10:** Centralized Pydantic `BaseSettings`, validated `risk_models.json`, `NaN`/`Inf` coordinate rejection, fail-closed `ComplianceGuardrailAgent`, UI-aligned `ExplainabilityAgent` (`ExplanationContract`), and clean async `AgentOrchestrator`.
-   - **Phase 11:** Normalized SQLAlchemy 2.x async ORM, Alembic migrations, SQLite WAL + FK triggers, append-only `audit_events`, strict session ownership (`403` cross-user rejection), and safe legacy SQLite migration with quarantine.
+   - **Phase 11:** Normalized SQLAlchemy 2.x async ORM, Alembic migrations, SQLite WAL + FK triggers, append-only `audit_events` triggers on **both SQLite and PostgreSQL 17.0.9.0**, strict session ownership (`403` cross-user rejection), and safe legacy SQLite migration with quarantine.
+3. **Supporting Audit Deliverables:**
+   - [PHASE_9_TO_11_ISSUE_REGISTER.md](PHASE_9_TO_11_ISSUE_REGISTER.md)
+   - [PHASE_9_TO_11_TEST_EVIDENCE.md](PHASE_9_TO_11_TEST_EVIDENCE.md)
+   - [PHASE_9_TO_11_CONFIGURATION_AUDIT.md](PHASE_9_TO_11_CONFIGURATION_AUDIT.md)
 3. **Dependency Update:** Updated [requirements.txt](../../backend/requirements.txt) and [requirements-dev.txt](../../backend/requirements-dev.txt) (`fastapi==0.166.0`, `pydantic==2.14.4`, `pydantic-settings==2.16.4`, `sqlalchemy[asyncio]==2.1.10`, `alembic==1.20.1`, `aiosqlite==0.22.1`, `asyncpg==0.32.0`, `httpx==0.29.0`, `pytest==9.2.0`) resolving Python 3.14.2 wheel incompatibility (`TD-009`).
 
 ---

@@ -27,6 +27,8 @@ set(SURGISIM_COMMON_SRCS
     src/common/time_util.c
     src/logging/logger.c
     src/crypto/sha256.c
+    src/crypto/hmac_sha256.c
+    src/gateway/tcp_bridge.c
     src/config/json_min.c
     src/config/runtime_config.c
     src/config/policy_config.c
@@ -51,6 +53,10 @@ add_test(NAME test_protocol COMMAND test_protocol WORKING_DIRECTORY ${CMAKE_CURR
 add_executable(test_safety_and_telemetry tests/unit/test_safety_and_telemetry.c)
 target_link_libraries(test_safety_and_telemetry surgisim_common)
 add_test(NAME test_safety_and_telemetry COMMAND test_safety_and_telemetry WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+add_executable(test_gateway_bridge tests/unit/test_gateway_bridge.c)
+target_link_libraries(test_gateway_bridge surgisim_common)
+add_test(NAME test_gateway_bridge COMMAND test_gateway_bridge WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 add_library(surgisim_ipc STATIC src/ipc/qnx_ipc.c)
 target_link_libraries(surgisim_ipc surgisim_common)

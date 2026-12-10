@@ -112,7 +112,10 @@ static void test_runtime_config_valid_and_invalid(void) {
         "  \"monitor_supervision_required\": true,\n"
         "  \"allow_ipc_shutdown\": false,\n"
         "  \"event_ring_capacity\": 128,\n"
-        "  \"histogram_buckets_ns\": [100000, 500000, 1000000]\n"
+        "  \"histogram_buckets_ns\": [100000, 500000, 1000000],\n"
+        "  \"tcp_listen_host\": \"127.0.0.1\",\n"
+        "  \"tcp_listen_port\": 9400,\n"
+        "  \"hmac_key_env_var\": \"QNX_IPC_HMAC_KEY\"\n"
         "}\n"
     );
     TEST_ASSERT(surgisim_runtime_config_load("test_cfg_valid.json", &cfg) == SURGISIM_OK);
@@ -140,7 +143,8 @@ static void test_runtime_config_valid_and_invalid(void) {
         "  \"decision_deadline_ns\": 5000000,\"consecutive_miss_threshold\": 3,\n"
         "  \"watchdog_interval_ms\": 500,\"missed_heartbeat_threshold\": 3,\"recovery_required_checks\": 2,\n"
         "  \"monitor_supervision_required\": true,\"allow_ipc_shutdown\": false,\"event_ring_capacity\": 128,\n"
-        "  \"histogram_buckets_ns\": [500000, 100000]\n"
+        "  \"histogram_buckets_ns\": [500000, 100000],\n"
+        "  \"tcp_listen_host\": \"127.0.0.1\",\"tcp_listen_port\": 9400,\"hmac_key_env_var\": \"QNX_IPC_HMAC_KEY\"\n"
         "}\n"
     );
     TEST_ASSERT(surgisim_runtime_config_load("test_cfg_badhist.json", &cfg) == SURGISIM_ERR_CONFIG_INVALID);

@@ -237,5 +237,20 @@ surgisim_status_t surgisim_runtime_config_load(
         }
     }
 
+    if ((st = surgisim_json_get_string(buf, "tcp_listen_host", out_cfg->tcp_listen_host, sizeof(out_cfg->tcp_listen_host))) != SURGISIM_OK ||
+        out_cfg->tcp_listen_host[0] == '\0') {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
+    if ((st = surgisim_json_get_uint32(buf, "tcp_listen_port", &out_cfg->tcp_listen_port)) != SURGISIM_OK ||
+        out_cfg->tcp_listen_port == 0U || out_cfg->tcp_listen_port > 65535U) {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
+    if ((st = surgisim_json_get_string(buf, "hmac_key_env_var", out_cfg->hmac_key_env_var, sizeof(out_cfg->hmac_key_env_var))) != SURGISIM_OK ||
+        out_cfg->hmac_key_env_var[0] == '\0') {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
     return SURGISIM_OK;
 }

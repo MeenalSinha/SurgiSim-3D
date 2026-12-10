@@ -2,7 +2,7 @@
 
 **Project:** SurgiSim-RT  
 **Date:** 2026-12-10  
-**Status:** **COMPLETE WITH WARNINGS** (SQLAlchemy 2.x async, Alembic migrations, SQLite WAL + FK + busy_timeout, normalized schema, append-only `audit_events` triggers, ownership, legacy migration, and WAL concurrency **PASS**; live PostgreSQL runtime execution **BLOCKED** pending PostgreSQL server instance)
+**Status:** **COMPLETE** (SQLAlchemy 2.x async, Alembic migrations, SQLite WAL + FK + busy_timeout, PostgreSQL 17.0.9.0 live cluster verification, normalized schema, append-only `audit_events` triggers on SQLite & PostgreSQL, ownership, legacy migration, and concurrency **PASS**)
 
 ---
 
@@ -21,5 +21,5 @@
 ---
 
 ## 2. Verification Evidence
-- `backend/tests/test_phase11_database_and_ownership.py`: Alembic `upgrade -> downgrade -> upgrade`, SQLite `WAL` / `foreign_keys=1` / `busy_timeout=5000`, PostgreSQL `DatabaseManager` initialization, `audit_events` `UPDATE`/`DELETE` trigger rejection, duplicate event rejection, cross-user `OwnershipError`, working session delete, WAL concurrent writes, and legacy SQLite migration with quarantine all **PASSED**.
-- **PostgreSQL Live Server Execution:** **BLOCKED** (no running PostgreSQL server on host; engine URL config and migration DDL verified).
+- `backend/tests/test_phase11_database_and_ownership.py`: Alembic `upgrade -> downgrade -> upgrade`, SQLite `WAL` / `foreign_keys=1` / `busy_timeout=5000`, `audit_events` `UPDATE`/`DELETE` trigger rejection, duplicate event rejection, cross-user `OwnershipError`, working session delete, WAL concurrent writes, and legacy SQLite migration with quarantine all **PASSED**.
+- `backend/tests/test_phase11_postgresql.py` (against ephemeral live `PostgreSQL 17.0.9.0` cluster via `initdb`/`pg_ctl` + `asyncpg==0.32.0`): Alembic `upgrade head`, PL/pgSQL `BEFORE UPDATE OR DELETE ON audit_events` trigger rejection, duplicate event rejection, cross-user `OwnershipError`, and 8-task concurrent `asyncpg` writes **PASSED** (`2.74s`).

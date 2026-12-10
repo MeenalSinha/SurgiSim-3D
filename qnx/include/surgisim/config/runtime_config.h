@@ -38,6 +38,9 @@ typedef struct {
     uint32_t event_ring_capacity;
     uint32_t histogram_bucket_count;
     uint64_t histogram_buckets_ns[SURGISIM_HIST_MAX_BUCKETS];
+    char tcp_listen_host[SURGISIM_MAX_NAME_LEN];
+    uint32_t tcp_listen_port;
+    char hmac_key_env_var[SURGISIM_MAX_NAME_LEN];
 } surgisim_runtime_config_t;
 
 /*

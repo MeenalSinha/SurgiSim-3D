@@ -26,6 +26,13 @@ class TestCentralizedSettings:
         monkeypatch.setenv("APP_ENV", "production")
         monkeypatch.delenv("JWT_SECRET", raising=False)
         monkeypatch.delenv("QNX_IPC_HMAC_KEY", raising=False)
+        monkeypatch.delenv("QNX_EXPECTED_POLICY_SHA256", raising=False)
+        with pytest.raises(ValueError):
+            Settings()
+
+        # Even with JWT & HMAC secrets, production with qnx_bridge_enabled requires 64-char policy SHA-256
+        monkeypatch.setenv("JWT_SECRET", "a" * 32)
+        monkeypatch.setenv("QNX_IPC_HMAC_KEY", "b" * 32)
         with pytest.raises(ValueError):
             Settings()
 

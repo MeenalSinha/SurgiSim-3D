@@ -328,3 +328,25 @@ class TestDecisionArbitratorMatrix:
         assert res.final_decision == "FAIL_CLOSED"
         assert res.can_proceed is False
         assert res.fail_closed_triggered is True
+
+    def test_non_boolean_can_proceed_and_missing_status_fail_closed(self):
+        allow_dec = QnxSafetyDecision.model_validate(_sample_decision(status="ALLOW"))
+        res1 = self.arb.arbitrate(
+            correlation_id="C-EDGE-1",
+            session_id="S-1",
+            action_id="A-1",
+            analytical_compliance={"compliance_status": "APPROVED", "can_proceed": "yes"},
+            qnx_decision=allow_dec,
+        )
+        assert res1.final_decision == "FAIL_CLOSED"
+        assert res1.can_proceed is False
+
+        res2 = self.arb.arbitrate(
+            correlation_id="C-EDGE-2",
+            session_id="S-1",
+            action_id="A-2",
+            analytical_compliance={"can_proceed": True},
+            qnx_decision=allow_dec,
+        )
+        assert res2.final_decision == "FAIL_CLOSED"
+        assert res2.can_proceed is False

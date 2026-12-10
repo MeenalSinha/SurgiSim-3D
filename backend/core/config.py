@@ -113,6 +113,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "qnx_ipc_hmac_key (length >= 32) is mandatory when qnx_bridge_enabled=True in production/staging"
                 )
+            if self.qnx_bridge_enabled and (
+                not self.qnx_expected_policy_sha256
+                or len(self.qnx_expected_policy_sha256) != 64
+            ):
+                raise ValueError(
+                    "qnx_expected_policy_sha256 (64-char SHA-256 hex) is mandatory when qnx_bridge_enabled=True in production/staging"
+                )
 
         return self
 
