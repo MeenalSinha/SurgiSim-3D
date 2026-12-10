@@ -16,6 +16,11 @@ static void test_valid_messages(void) {
     plen = (uint32_t)(sizeof(surgisim_ipc_health_resp_t) - sizeof(surgisim_ipc_header_t));
     TEST_ASSERT(surgisim_ipc_init_header(&env.header, SURGISIM_MSG_HEALTH_RESPONSE, plen, 2U, 99ULL) == SURGISIM_OK);
     TEST_ASSERT(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_health_resp_t), 4096U) == SURGISIM_OK);
+
+    memset(&env, 0, sizeof(env));
+    plen = (uint32_t)(sizeof(surgisim_ipc_fault_inhibit_t) - sizeof(surgisim_ipc_header_t));
+    TEST_ASSERT(surgisim_ipc_init_header(&env.header, SURGISIM_MSG_FAULT_INHIBIT, plen, 3U, 100ULL) == SURGISIM_OK);
+    TEST_ASSERT(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_fault_inhibit_t), 4096U) == SURGISIM_OK);
 }
 
 static void test_invalid_messages_rejected(void) {

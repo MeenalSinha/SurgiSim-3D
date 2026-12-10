@@ -9,7 +9,7 @@
 - **OS:** Microsoft Windows (`Microsoft Windows NT 10.0.26300.0`, 64-bit, `X64`)
 - **CPU:** 16 logical processors
 - **WSL2:** Installed (`docker-desktop` distro running); **no Ubuntu 22.04/24.04 distro installed**.
-- **Host Build Tools:** Visual Studio 18 BuildTools (`MSVC 14.42.34433` `HostX64\x64\cl.exe`, `CMake`), `Python 3.14.2`, `Node.js v22.19.0`, `Docker 29.5.3`.
+- **Host Build Tools:** Visual Studio 18 BuildTools (`MSVC 19.50.35728.0` / toolset `14.50.35717` `Hostx64\x64\cl.exe`, `CMake 4.2`, `CTest`, `NMake`), `Python 3.14.2`, `Node.js v22.19.0`, `Docker 29.5.3`.
 
 ## 2. QNX SDP 8.0 & QEMU Availability (Observed)
 

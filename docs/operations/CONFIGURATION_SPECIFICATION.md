@@ -30,6 +30,13 @@
 | **Integration** | `QNX_MAX_MESSAGE_BYTES` | `int` | `256..65536` | Env var | Yes | Halt startup | Yes |
 | **Integration** | `QNX_IPC_HMAC_KEY` | `SecretStr` | `len >= 32` | Env var / Secret file | **Yes** | **Halt startup** | Yes |
 | **QNX Native** | `QNX_SCHED_POLICY` / `QNX_SUPERVISOR_PRIO` / `QNX_MONITOR_PRIO` | `str` / `int` / `int` | `P_MONITOR > P_SUPERVISOR > P_GATEWAY` | QNX config / CLI | Yes | QNX process exits non-zero | Yes |
-| **QNX Native** | `QNX_DECISION_DEADLINE_NS` | `uint64` | `> 0` | QNX config / CLI | Yes | QNX process exits non-zero | Yes |
-| **QNX Native** | `QNX_WATCHDOG_INTERVAL_MS` | `uint32` | `> 0` | QNX config / CLI | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `QNX_DECISION_DEADLINE_NS` | `uint64` | `> 0` | QNX JSON (`decision_deadline_ns`) | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `QNX_WATCHDOG_INTERVAL_MS` | `uint32` | `> 0` | QNX JSON (`watchdog_interval_ms`) | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `consecutive_miss_threshold` | `uint32` | `>= 1` | QNX JSON (`qnx_runtime`) | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `missed_heartbeat_threshold` | `uint32` | `>= 1` | QNX JSON (`qnx_runtime`) | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `recovery_required_checks` | `uint32` | `>= 1` | QNX JSON (`qnx_runtime`) | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `monitor_supervision_required` | `bool` | Strict JSON boolean | QNX JSON (`qnx_runtime`) | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `allow_ipc_shutdown` | `bool` | Strict JSON boolean (`false` in example) | QNX JSON (`qnx_runtime`) | Yes | QNX process exits non-zero; rejects `SHUTDOWN_REQUEST` if `false` | Yes |
+| **QNX Native** | `event_ring_capacity` | `uint32` | `1..SURGISIM_EVENT_RING_MAX` | QNX JSON (`qnx_runtime`) | Yes | QNX process exits non-zero | Yes |
+| **QNX Native** | `histogram_buckets_ns` | `uint64[]` | `1..16` items, strictly ascending `> 0` | QNX JSON (`qnx_runtime`) | Yes | QNX process exits non-zero | Yes |
 | **Frontend** | `VITE_API_URL` | `str` | Valid URL or `/api` | Build/runtime env | Yes | Fail build / show config error | Build/Reload |

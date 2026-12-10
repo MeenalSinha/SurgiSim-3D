@@ -17,6 +17,7 @@
   "missed_heartbeat_threshold": 3,
   "recovery_required_checks": 2,
   "monitor_supervision_required": true,
+  "allow_ipc_shutdown": false,
   "event_ring_capacity": 256,
   "histogram_buckets_ns": [100000, 500000, 1000000, 5000000, 10000000]
 }

@@ -194,6 +194,39 @@ static void test_telemetry_ring_and_hist(void) {
     TEST_ASSERT(hist.min_ns == 50ULL && hist.max_ns == 2000ULL);
     TEST_ASSERT(hist.bucket_counts[0] == 1ULL && hist.bucket_counts[1] == 1ULL && hist.bucket_counts[3] == 1ULL);
     TEST_ASSERT(hist.deadline_misses == 1ULL);
+
+    /* Overflow saturation check */
+    hist.sum_ns = UINT64_MAX - 10ULL;
+    TEST_ASSERT(surgisim_hist_record(&hist, 100ULL, true) == SURGISIM_OK);
+    TEST_ASSERT(hist.sum_ns == UINT64_MAX);
+}
+
+static void test_canonical_sha256_order_invariance(void) {
+    surgisim_policy_bundle_t b1, b2;
+    const char *p2 = "test_pol_reordered.json";
+    FILE *fp;
+
+    TEST_ASSERT(surgisim_policy_bundle_load("qnx/config/safety_policy.example.json", &b1) == SURGISIM_OK);
+    fp = fopen(p2, "wb");
+    TEST_ASSERT(fp != NULL);
+    /* Same semantic organs/zones/rules in reversed JSON array order and compact whitespace */
+    fputs("{\"schema_version\":1,\"policy_id\":\"SURGISIM-SAFETY-DEFAULT\",\"policy_version\":\"1.0.0\",\"unmatched_outcome\":\"FLAG\","
+          "\"organs\":["
+          "{\"organ_id\":\"kidney\",\"coordinate_frame\":\"organ_local_cartesian\",\"units\":\"normalized_units\",\"min_x\":-10,\"max_x\":10,\"min_y\":-10,\"max_y\":10,\"min_z\":-10,\"max_z\":10,\"zones\":[{\"zone_id\":\"renal_artery\",\"zone_type\":\"artery\",\"criticality\":\"critical\",\"center_x\":0,\"center_y\":0,\"center_z\":0.3,\"radius\":0.18}]},"
+          "{\"organ_id\":\"brain\",\"coordinate_frame\":\"organ_local_cartesian\",\"units\":\"normalized_units\",\"min_x\":-10,\"max_x\":10,\"min_y\":-10,\"max_y\":10,\"min_z\":-10,\"max_z\":10,\"zones\":[{\"zone_id\":\"motor_cortex\",\"zone_type\":\"nerve_region\",\"criticality\":\"critical\",\"center_x\":0,\"center_y\":0.5,\"center_z\":0.2,\"radius\":0.25}]},"
+          "{\"organ_id\":\"liver\",\"coordinate_frame\":\"organ_local_cartesian\",\"units\":\"normalized_units\",\"min_x\":-10,\"max_x\":10,\"min_y\":-10,\"max_y\":10,\"min_z\":-10,\"max_z\":10,\"zones\":[{\"zone_id\":\"hepatic_artery\",\"zone_type\":\"artery\",\"criticality\":\"critical\",\"center_x\":-0.15,\"center_y\":0.25,\"center_z\":0.05,\"radius\":0.18},{\"zone_id\":\"portal_vein\",\"zone_type\":\"major_vessel\",\"criticality\":\"critical\",\"center_x\":0.1,\"center_y\":0.2,\"center_z\":0,\"radius\":0.22}]}"
+          "],\"rules\":["
+          "{\"rule_id\":\"CR-006\",\"priority\":10,\"condition_type\":\"RISK_THRESHOLD\",\"criticality_match\":\"any\",\"threshold\":0.0,\"outcome\":\"ALLOW\",\"reason_code\":\"SAFE_CORRIDOR_CONFIRMED\",\"guideline_ref\":\"Standard Surgical Protocol\"},"
+          "{\"rule_id\":\"CR-005\",\"priority\":5,\"condition_type\":\"RISK_THRESHOLD\",\"criticality_match\":\"any\",\"threshold\":0.85,\"outcome\":\"BLOCK\",\"reason_code\":\"CATASTROPHIC_BASELINE_RISK\",\"guideline_ref\":\"AORN Perioperative Standards\"},"
+          "{\"rule_id\":\"CR-004\",\"priority\":4,\"condition_type\":\"NEURAL_PROXIMITY\",\"criticality_match\":\"any\",\"threshold\":1.6,\"outcome\":\"FLAG\",\"reason_code\":\"NEURAL_REGION_PROXIMITY\",\"guideline_ref\":\"AANS Neural Monitoring Protocol\"},"
+          "{\"rule_id\":\"CR-003\",\"priority\":3,\"condition_type\":\"ARTERIAL_PROXIMITY\",\"criticality_match\":\"any\",\"threshold\":1.4,\"outcome\":\"FLAG\",\"reason_code\":\"HIGH_RISK_ARTERIAL_PROXIMITY\",\"guideline_ref\":\"ASA Vascular Proximity Alert\"},"
+          "{\"rule_id\":\"CR-002\",\"priority\":2,\"condition_type\":\"ZONE_PENETRATION\",\"criticality_match\":\"critical\",\"threshold\":1.0,\"outcome\":\"BLOCK\",\"reason_code\":\"CRITICAL_ZONE_PENETRATION\",\"guideline_ref\":\"WHO Surgical Safety Checklist\"},"
+          "{\"rule_id\":\"CR-001\",\"priority\":1,\"condition_type\":\"BOUNDS_VIOLATION\",\"criticality_match\":\"any\",\"threshold\":0.0,\"outcome\":\"BLOCK\",\"reason_code\":\"ORGAN_BOUNDS_VIOLATION\",\"guideline_ref\":\"Coordinate Bounds Invariant\"}"
+          "]}", fp);
+    fclose(fp);
+    TEST_ASSERT(surgisim_policy_bundle_load(p2, &b2) == SURGISIM_OK);
+    TEST_ASSERT(strcmp(b1.sha256_hex, b2.sha256_hex) == 0);
+    remove(p2);
 }
 
 static void test_cross_phase_integration_a_to_h(void) {
@@ -272,10 +305,11 @@ static void test_cross_phase_integration_a_to_h(void) {
 
 int main(void) {
     test_sha256_nist_vectors();
+    test_canonical_sha256_order_invariance();
     test_safety_engine_and_deadlines();
     test_watchdog_state_machine();
     test_telemetry_ring_and_hist();
     test_cross_phase_integration_a_to_h();
-    printf("test_safety_and_telemetry: ALL TESTS PASSED (5 suites).\n");
+    printf("test_safety_and_telemetry: ALL TESTS PASSED (6 suites).\n");
     return 0;
 }

@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
+if(POLICY CMP0141)
+    cmake_policy(SET CMP0141 NEW)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<IF:$<AND:$<C_COMPILER_ID:MSVC>,$<CONFIG:Debug,RelWithDebInfo>>,Embedded,>")
+endif()
 project(surgisim_rt_qnx C)
 
 set(CMAKE_C_STANDARD 11)
@@ -6,6 +10,9 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 if(MSVC)
+    # Use /Z7 (embedded debug info) instead of /Zi to avoid mspdbsrv.exe named-pipe dependency
+    string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
     add_compile_options(/W4 /WX /D_CRT_SECURE_NO_WARNINGS)
 else()
     add_compile_options(-Wall -Wextra -Werror)
@@ -35,22 +42,22 @@ add_library(surgisim_common STATIC ${SURGISIM_COMMON_SRCS})
 enable_testing()
 add_executable(test_foundation tests/unit/test_foundation.c)
 target_link_libraries(test_foundation surgisim_common)
-add_test(NAME test_foundation COMMAND test_foundation)
+add_test(NAME test_foundation COMMAND test_foundation WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 add_executable(test_protocol tests/unit/test_protocol.c)
 target_link_libraries(test_protocol surgisim_common)
-add_test(NAME test_protocol COMMAND test_protocol)
+add_test(NAME test_protocol COMMAND test_protocol WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 add_executable(test_safety_and_telemetry tests/unit/test_safety_and_telemetry.c)
 target_link_libraries(test_safety_and_telemetry surgisim_common)
-add_test(NAME test_safety_and_telemetry COMMAND test_safety_and_telemetry)
+add_test(NAME test_safety_and_telemetry COMMAND test_safety_and_telemetry WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 add_library(surgisim_ipc STATIC src/ipc/qnx_ipc.c)
 target_link_libraries(surgisim_ipc surgisim_common)
 
 add_executable(test_qnx_ipc tests/ipc/test_qnx_ipc.c)
 target_link_libraries(test_qnx_ipc surgisim_ipc surgisim_common)
-add_test(NAME test_qnx_ipc COMMAND test_qnx_ipc)
+add_test(NAME test_qnx_ipc COMMAND test_qnx_ipc WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set_tests_properties(test_qnx_ipc PROPERTIES SKIP_RETURN_CODE 77)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "QNX")

@@ -153,10 +153,13 @@ int main(int argc, char **argv) {
                 metrics.rejected_count++;
                 push_evt(&event_ring, SURGISIM_EVT_INVALID_ACTION_REJECTED, SURGISIM_SEV_WARN, dec.request_id, dec.primary_reason_code, NULL, policy.policy_version, dec.eval_duration_ns);
             } else {
-                (void)surgisim_deadline_tracker_record(&deadline_tracker, dec.eval_duration_ns, &met);
-                (void)surgisim_hist_record(&hist, dec.eval_duration_ns, met);
-                metrics.deadline_misses = deadline_tracker.deadline_misses;
-                metrics.max_duration_ns = deadline_tracker.max_duration_ns;
+                if (strcmp(dec.primary_reason_code, "FAULT_LATCHED_INHIBIT") != 0 &&
+                    strcmp(dec.primary_reason_code, "MONITOR_UNAVAILABLE_FAIL_CLOSED") != 0) {
+                    (void)surgisim_deadline_tracker_record(&deadline_tracker, dec.eval_duration_ns, &met);
+                    (void)surgisim_hist_record(&hist, dec.eval_duration_ns, met);
+                    metrics.deadline_misses = deadline_tracker.deadline_misses;
+                    metrics.max_duration_ns = deadline_tracker.max_duration_ns;
+                }
                 if (dec.outcome == SURGISIM_DECISION_ALLOW) metrics.allow_count++;
                 else if (dec.outcome == SURGISIM_DECISION_FLAG) metrics.flag_count++;
                 else metrics.block_count++;
@@ -189,14 +192,39 @@ int main(int argc, char **argv) {
             surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_EVENTS_RESPONSE, plen, req.header.sequence_num, req.header.correlation_id);
             resp.events_resp.count = surgisim_event_ring_read_since(&event_ring, req.events_req.min_seq, resp.events_resp.events, max_c);
             st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_events_resp_t));
+        } else if (req.header.msg_type == SURGISIM_MSG_FAULT_INHIBIT) {
+            if (req.fault_inhibit.inhibit != 0U && strcmp(req.fault_inhibit.sender_name, "qnx_monitor") == 0) {
+                uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_pong_t) - sizeof(surgisim_ipc_header_t));
+                surgisim_safety_engine_set_fault_inhibit(&engine, true);
+                push_evt(&event_ring, SURGISIM_EVT_FAULT_LATCHED, SURGISIM_SEV_CRITICAL, NULL, req.fault_inhibit.reason_code, NULL, policy.policy_version, 0ULL);
+                surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_PONG, plen, req.header.sequence_num, req.header.correlation_id);
+                snprintf(resp.pong.responder_name, sizeof(resp.pong.responder_name), "%s", "qnx_supervisor");
+                resp.pong.timestamp_ns = now_ns;
+                resp.pong.proc_state = SURGISIM_STATE_FAULTED;
+                st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
+            } else {
+                uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_error_resp_t) - sizeof(surgisim_ipc_header_t));
+                surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_ERROR_RESPONSE, plen, req.header.sequence_num, req.header.correlation_id);
+                resp.error_resp.error_code = SURGISIM_ERR_PROTOCOL_INVALID;
+                snprintf(resp.error_resp.detail, sizeof(resp.error_resp.detail), "%s", "Unauthorized or invalid fault inhibit request");
+                st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_error_resp_t));
+            }
         } else if (req.header.msg_type == SURGISIM_MSG_SHUTDOWN_REQUEST) {
-            uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_pong_t) - sizeof(surgisim_ipc_header_t));
-            surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_PONG, plen, req.header.sequence_num, req.header.correlation_id);
-            snprintf(resp.pong.responder_name, sizeof(resp.pong.responder_name), "%s", "qnx_supervisor");
-            resp.pong.timestamp_ns = now_ns;
-            resp.pong.proc_state = SURGISIM_STATE_STOPPING;
-            st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
-            surgisim_lifecycle_request_stop(&lc);
+            if (!cfg.allow_ipc_shutdown) {
+                uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_error_resp_t) - sizeof(surgisim_ipc_header_t));
+                surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_ERROR_RESPONSE, plen, req.header.sequence_num, req.header.correlation_id);
+                resp.error_resp.error_code = SURGISIM_ERR_PROTOCOL_INVALID;
+                snprintf(resp.error_resp.detail, sizeof(resp.error_resp.detail), "%s", "IPC shutdown disabled by policy");
+                st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_error_resp_t));
+            } else {
+                uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_pong_t) - sizeof(surgisim_ipc_header_t));
+                surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_PONG, plen, req.header.sequence_num, req.header.correlation_id);
+                snprintf(resp.pong.responder_name, sizeof(resp.pong.responder_name), "%s", "qnx_supervisor");
+                resp.pong.timestamp_ns = now_ns;
+                resp.pong.proc_state = SURGISIM_STATE_STOPPING;
+                st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
+                surgisim_lifecycle_request_stop(&lc);
+            }
         } else {
             uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_error_resp_t) - sizeof(surgisim_ipc_header_t));
             surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_ERROR_RESPONSE, plen, req.header.sequence_num, req.header.correlation_id);

@@ -94,8 +94,16 @@ static surgisim_status_t skip_json_bracketed(const char **p, char open_c, char c
         return SURGISIM_ERR_POLICY_INVALID;
     }
     while (*cur != '\0') {
-        if (*cur == '"' && (cur == *p || cur[-1] != '\\')) {
-            in_str = !in_str;
+        if (*cur == '"') {
+            int bs = 0;
+            const char *q = cur;
+            while (q > *p && q[-1] == '\\') {
+                bs++;
+                q--;
+            }
+            if ((bs % 2) == 0) {
+                in_str = !in_str;
+            }
         } else if (!in_str) {
             if (*cur == open_c) {
                 depth++;
@@ -365,7 +373,7 @@ static surgisim_status_t compute_canonical_sha256(surgisim_policy_bundle_t *b) {
     n = snprintf(line, sizeof(line), "SCHEMA=%u|ID=%s|VER=%s|UNMATCHED=%s|ORGANS=%u|RULES=%u\n",
         b->schema_version, b->policy_id, b->policy_version,
         surgisim_outcome_str(b->unmatched_outcome), b->organ_count, b->rule_count);
-    if (n <= 0) return SURGISIM_ERR_POLICY_INVALID;
+    if (n <= 0 || n >= (int)sizeof(line)) return SURGISIM_ERR_POLICY_INVALID;
     surgisim_sha256_update(&ctx, (const uint8_t *)line, (size_t)n);
 
     for (i = 0U; i < b->organ_count; i++) {
@@ -373,13 +381,13 @@ static surgisim_status_t compute_canonical_sha256(surgisim_policy_bundle_t *b) {
         n = snprintf(line, sizeof(line), "ORGAN=%s|%s|%s|%.6f:%.6f:%.6f:%.6f:%.6f:%.6f|%u\n",
             o->organ_id, o->coordinate_frame, o->units,
             o->min_x, o->max_x, o->min_y, o->max_y, o->min_z, o->max_z, o->zone_count);
-        if (n <= 0) return SURGISIM_ERR_POLICY_INVALID;
+        if (n <= 0 || n >= (int)sizeof(line)) return SURGISIM_ERR_POLICY_INVALID;
         surgisim_sha256_update(&ctx, (const uint8_t *)line, (size_t)n);
         for (j = 0U; j < o->zone_count; j++) {
             const surgisim_policy_zone_t *z = &o->zones[j];
             n = snprintf(line, sizeof(line), "ZONE=%s|%s|%s|%.6f:%.6f:%.6f:%.6f\n",
                 z->zone_id, z->zone_type, z->criticality, z->center_x, z->center_y, z->center_z, z->radius);
-            if (n <= 0) return SURGISIM_ERR_POLICY_INVALID;
+            if (n <= 0 || n >= (int)sizeof(line)) return SURGISIM_ERR_POLICY_INVALID;
             surgisim_sha256_update(&ctx, (const uint8_t *)line, (size_t)n);
         }
     }
@@ -388,7 +396,7 @@ static surgisim_status_t compute_canonical_sha256(surgisim_policy_bundle_t *b) {
         n = snprintf(line, sizeof(line), "RULE=%s|%u|%d|%s|%.6f|%d|%s\n",
             r->rule_id, r->priority, (int)r->condition_type, r->criticality_match,
             r->threshold, (int)r->outcome, r->reason_code);
-        if (n <= 0) return SURGISIM_ERR_POLICY_INVALID;
+        if (n <= 0 || n >= (int)sizeof(line)) return SURGISIM_ERR_POLICY_INVALID;
         surgisim_sha256_update(&ctx, (const uint8_t *)line, (size_t)n);
     }
 
@@ -508,6 +516,20 @@ surgisim_status_t surgisim_policy_bundle_load(
     major = strtoul(out_bundle->policy_version, &endptr, 10);
     if (endptr == out_bundle->policy_version || *endptr != '.' || major != SURGISIM_SUPPORTED_POLICY_MAJOR) {
         return SURGISIM_ERR_POLICY_INVALID;
+    }
+    {
+        /* Validate strict SemVer MAJOR.MINOR.PATCH digits */
+        const char *minor_p = endptr + 1;
+        char *patch_dot = NULL;
+        (void)strtoul(minor_p, &patch_dot, 10);
+        if (patch_dot == minor_p || *patch_dot != '.' || !isdigit((unsigned char)patch_dot[1])) {
+            return SURGISIM_ERR_POLICY_INVALID;
+        }
+        char *ver_end = NULL;
+        (void)strtoul(patch_dot + 1, &ver_end, 10);
+        if (ver_end == patch_dot + 1 || *ver_end != '\0') {
+            return SURGISIM_ERR_POLICY_INVALID;
+        }
     }
     out_bundle->major_version = (uint32_t)major;
 

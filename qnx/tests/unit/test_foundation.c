@@ -110,6 +110,7 @@ static void test_runtime_config_valid_and_invalid(void) {
         "  \"missed_heartbeat_threshold\": 3,\n"
         "  \"recovery_required_checks\": 2,\n"
         "  \"monitor_supervision_required\": true,\n"
+        "  \"allow_ipc_shutdown\": false,\n"
         "  \"event_ring_capacity\": 128,\n"
         "  \"histogram_buckets_ns\": [100000, 500000, 1000000]\n"
         "}\n"
@@ -121,10 +122,12 @@ static void test_runtime_config_valid_and_invalid(void) {
     TEST_ASSERT(cfg.event_ring_capacity == 128U);
     TEST_ASSERT(cfg.histogram_bucket_count == 3U);
     TEST_ASSERT(cfg.monitor_supervision_required == true);
+    TEST_ASSERT(cfg.allow_ipc_shutdown == false);
 
     /* Verify actual qnx_runtime.example.json loads cleanly (P58-003) */
     TEST_ASSERT(surgisim_runtime_config_load("qnx/config/qnx_runtime.example.json", &cfg) == SURGISIM_OK);
     TEST_ASSERT(cfg.histogram_bucket_count == 5U);
+    TEST_ASSERT(cfg.allow_ipc_shutdown == false);
 
     /* Non-ascending histogram buckets must be rejected */
     write_temp_file("test_cfg_badhist.json",
@@ -136,7 +139,7 @@ static void test_runtime_config_valid_and_invalid(void) {
         "  \"gateway_priority\": 15,\"supervisor_priority\": 20,\"monitor_priority\": 25,\n"
         "  \"decision_deadline_ns\": 5000000,\"consecutive_miss_threshold\": 3,\n"
         "  \"watchdog_interval_ms\": 500,\"missed_heartbeat_threshold\": 3,\"recovery_required_checks\": 2,\n"
-        "  \"monitor_supervision_required\": true,\"event_ring_capacity\": 128,\n"
+        "  \"monitor_supervision_required\": true,\"allow_ipc_shutdown\": false,\"event_ring_capacity\": 128,\n"
         "  \"histogram_buckets_ns\": [500000, 100000]\n"
         "}\n"
     );
@@ -184,6 +187,10 @@ static void test_policy_meta_validation(void) {
 
     write_temp_file("test_pol_badver.json", "{\"schema_version\":1,\"policy_id\":\"P\",\"policy_version\":\"2.0.0\",\"unmatched_outcome\":\"BLOCK\",\"organs\":[],\"rules\":[]}\n");
     TEST_ASSERT(surgisim_policy_meta_load("test_pol_badver.json", &meta) == SURGISIM_ERR_POLICY_INVALID);
+
+    write_temp_file("test_pol_badsemver.json", "{\"schema_version\":1,\"policy_id\":\"P\",\"policy_version\":\"1.abc\",\"unmatched_outcome\":\"BLOCK\",\"organs\":[],\"rules\":[]}\n");
+    TEST_ASSERT(surgisim_policy_meta_load("test_pol_badsemver.json", &meta) == SURGISIM_ERR_POLICY_INVALID);
+    remove("test_pol_badsemver.json");
 
     write_temp_file("test_pol_allow_unmatched.json", "{\"schema_version\":1,\"policy_id\":\"P\",\"policy_version\":\"1.0.0\",\"unmatched_outcome\":\"ALLOW\",\"organs\":[],\"rules\":[]}\n");
     TEST_ASSERT(surgisim_policy_meta_load("test_pol_allow_unmatched.json", &meta) == SURGISIM_ERR_POLICY_INVALID);

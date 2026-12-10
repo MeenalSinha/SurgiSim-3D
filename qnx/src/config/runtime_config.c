@@ -216,6 +216,10 @@ surgisim_status_t surgisim_runtime_config_load(
         return st;
     }
 
+    if ((st = surgisim_json_get_bool(buf, "allow_ipc_shutdown", &out_cfg->allow_ipc_shutdown)) != SURGISIM_OK) {
+        return st;
+    }
+
     if ((st = surgisim_json_get_uint32(buf, "event_ring_capacity", &out_cfg->event_ring_capacity)) != SURGISIM_OK ||
         out_cfg->event_ring_capacity == 0U || out_cfg->event_ring_capacity > SURGISIM_EVENT_RING_MAX) {
         return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;

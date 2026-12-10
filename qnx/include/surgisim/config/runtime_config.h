@@ -34,6 +34,7 @@ typedef struct {
     uint32_t missed_heartbeat_threshold;
     uint32_t recovery_required_checks;
     bool monitor_supervision_required;
+    bool allow_ipc_shutdown;
     uint32_t event_ring_capacity;
     uint32_t histogram_bucket_count;
     uint64_t histogram_buckets_ns[SURGISIM_HIST_MAX_BUCKETS];

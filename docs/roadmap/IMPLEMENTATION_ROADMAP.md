@@ -2,7 +2,7 @@
 
 **Project:** SurgiSim-RT  
 **Date:** 2026-12-10  
-**Note:** Phase 0 and Phase 1 are complete. Phases 2–20 are planned below and **not started**.
+**Status Note:** Phases 0 and 1 are complete (documentation/architecture gates verified with baseline debt deferred to Phases 10–13 and 18). Phases 2–8 C11 source, CMake/Makefile automation, and host-portable unit/integration suites are implemented and host-verified (`MSVC 19.50.35728.0` `/std:c11 /W4 /WX`), while QNX `qcc` compilation and QEMU runtime execution remain **BLOCKED** pending QNX SDP 8.0 and QEMU installation. Phases 9–20 have **not started**.
 
 ---
 

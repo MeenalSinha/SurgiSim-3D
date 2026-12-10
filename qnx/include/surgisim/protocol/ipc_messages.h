@@ -33,7 +33,8 @@ typedef enum {
     SURGISIM_MSG_EVENTS_REQUEST           = 13,
     SURGISIM_MSG_EVENTS_RESPONSE          = 14,
     SURGISIM_MSG_WATCHDOG_STATUS_REQUEST  = 15,
-    SURGISIM_MSG_WATCHDOG_STATUS_RESPONSE = 16
+    SURGISIM_MSG_WATCHDOG_STATUS_RESPONSE = 16,
+    SURGISIM_MSG_FAULT_INHIBIT            = 17
 } surgisim_msg_type_t;
 
 typedef enum {
@@ -151,6 +152,13 @@ typedef struct {
     char fault_reason[64];
 } surgisim_ipc_wd_status_resp_t;
 
+typedef struct {
+    surgisim_ipc_header_t header;
+    char sender_name[32];
+    uint32_t inhibit;
+    char reason_code[48];
+} surgisim_ipc_fault_inhibit_t;
+
 typedef union {
     surgisim_ipc_header_t          header;
     surgisim_ipc_ping_t            ping;
@@ -167,6 +175,7 @@ typedef union {
     surgisim_ipc_events_req_t      events_req;
     surgisim_ipc_events_resp_t     events_resp;
     surgisim_ipc_wd_status_resp_t  wd_status_resp;
+    surgisim_ipc_fault_inhibit_t   fault_inhibit;
 } surgisim_ipc_envelope_t;
 
 /* Compile-time ABI/layout checks */

@@ -34,6 +34,8 @@ static uint32_t expected_payload_size(surgisim_msg_type_t type) {
             return (uint32_t)(sizeof(surgisim_ipc_events_resp_t) - sizeof(surgisim_ipc_header_t));
         case SURGISIM_MSG_WATCHDOG_STATUS_RESPONSE:
             return (uint32_t)(sizeof(surgisim_ipc_wd_status_resp_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_FAULT_INHIBIT:
+            return (uint32_t)(sizeof(surgisim_ipc_fault_inhibit_t) - sizeof(surgisim_ipc_header_t));
         default:
             return UINT32_MAX;
     }

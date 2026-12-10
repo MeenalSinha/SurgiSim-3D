@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SURGISIM_JSON_MAX_DEPTH 16U
+#define SURGISIM_JSON_MAX_DEPTH 8U
 #define SURGISIM_JSON_MAX_KEYS  64U
 #define SURGISIM_JSON_KEY_MAX   64U
 

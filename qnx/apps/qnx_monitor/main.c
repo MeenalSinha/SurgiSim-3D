@@ -110,7 +110,15 @@ int main(int argc, char **argv) {
                                 } else {
                                     surgisim_watchdog_record_miss(&wd, "qnx_supervisor", "WATCHDOG_PULSE_TIMEOUT_OR_FAULT");
                                     if (!surgisim_watchdog_allows_operation(&wd)) {
+                                        surgisim_ipc_envelope_t inh_req, inh_resp;
+                                        uint32_t inh_plen = (uint32_t)(sizeof(surgisim_ipc_fault_inhibit_t) - sizeof(surgisim_ipc_header_t));
                                         surgisim_log_event(SURGISIM_LOG_CRITICAL, "watchdog", NULL, SURGISIM_ERR_NOT_READY, wd.fault_reason);
+                                        memset(&inh_req, 0, sizeof(inh_req));
+                                        surgisim_ipc_init_header(&inh_req.header, SURGISIM_MSG_FAULT_INHIBIT, inh_plen, seq++, 2000ULL + seq);
+                                        snprintf(inh_req.fault_inhibit.sender_name, sizeof(inh_req.fault_inhibit.sender_name), "%s", "qnx_monitor");
+                                        inh_req.fault_inhibit.inhibit = 1U;
+                                        snprintf(inh_req.fault_inhibit.reason_code, sizeof(inh_req.fault_inhibit.reason_code), "%s", wd.fault_reason);
+                                        (void)surgisim_ipc_client_send_recv(&cli, &inh_req, sizeof(surgisim_ipc_fault_inhibit_t), &inh_resp, cfg.max_message_bytes, cfg.ipc_timeout_ms);
                                     }
                                 }
                             }
