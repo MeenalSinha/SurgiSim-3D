@@ -1,0 +1,53 @@
+cmake_minimum_required(VERSION 3.16)
+project(surgisim_rt_qnx C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+if(MSVC)
+    add_compile_options(/W4 /WX /D_CRT_SECURE_NO_WARNINGS)
+else()
+    add_compile_options(-Wall -Wextra -Werror)
+endif()
+
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+set(SURGISIM_COMMON_SRCS
+    src/status/status_codes.c
+    src/common/lifecycle.c
+    src/common/time_util.c
+    src/logging/logger.c
+    src/config/json_min.c
+    src/config/runtime_config.c
+    src/config/policy_config.c
+    src/protocol/ipc_validation.c
+)
+
+add_library(surgisim_common STATIC ${SURGISIM_COMMON_SRCS})
+
+enable_testing()
+add_executable(test_foundation tests/unit/test_foundation.c)
+target_link_libraries(test_foundation surgisim_common)
+add_test(NAME test_foundation COMMAND test_foundation)
+
+add_executable(test_protocol tests/unit/test_protocol.c)
+target_link_libraries(test_protocol surgisim_common)
+add_test(NAME test_protocol COMMAND test_protocol)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
+    add_library(surgisim_ipc STATIC src/ipc/qnx_ipc.c)
+    target_link_libraries(surgisim_ipc surgisim_common)
+
+    add_executable(qnx_supervisor apps/qnx_supervisor/main.c)
+    target_link_libraries(qnx_supervisor surgisim_ipc surgisim_common)
+
+    add_executable(qnx_gateway apps/qnx_gateway/main.c)
+    target_link_libraries(qnx_gateway surgisim_ipc surgisim_common)
+
+    add_executable(qnx_monitor apps/qnx_monitor/main.c)
+    target_link_libraries(qnx_monitor surgisim_ipc surgisim_common)
+
+    add_executable(test_qnx_ipc tests/ipc/test_qnx_ipc.c)
+    target_link_libraries(test_qnx_ipc surgisim_ipc surgisim_common)
+endif()

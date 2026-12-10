@@ -1,0 +1,58 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "surgisim/protocol/ipc_messages.h"
+
+static void test_valid_messages(void) {
+    surgisim_ipc_envelope_t env;
+    uint32_t plen;
+
+    memset(&env, 0, sizeof(env));
+    plen = (uint32_t)(sizeof(surgisim_ipc_ping_t) - sizeof(surgisim_ipc_header_t));
+    assert(surgisim_ipc_init_header(&env.header, SURGISIM_MSG_PING, plen, 1U, 42ULL) == SURGISIM_OK);
+    assert(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_ping_t), 4096U) == SURGISIM_OK);
+
+    memset(&env, 0, sizeof(env));
+    plen = (uint32_t)(sizeof(surgisim_ipc_health_resp_t) - sizeof(surgisim_ipc_header_t));
+    assert(surgisim_ipc_init_header(&env.header, SURGISIM_MSG_HEALTH_RESPONSE, plen, 2U, 99ULL) == SURGISIM_OK);
+    assert(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_health_resp_t), 4096U) == SURGISIM_OK);
+}
+
+static void test_invalid_messages_rejected(void) {
+    surgisim_ipc_envelope_t env;
+    uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_ping_t) - sizeof(surgisim_ipc_header_t));
+
+    memset(&env, 0, sizeof(env));
+    assert(surgisim_ipc_init_header(&env.header, SURGISIM_MSG_PING, plen, 1U, 42ULL) == SURGISIM_OK);
+
+    /* Bad magic */
+    env.header.magic = 0xDEADBEEFU;
+    assert(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_ping_t), 4096U) == SURGISIM_ERR_PROTOCOL_INVALID);
+    env.header.magic = SURGISIM_IPC_MAGIC;
+
+    /* Unsupported version */
+    env.header.protocol_version = 99U;
+    assert(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_ping_t), 4096U) == SURGISIM_ERR_PROTOCOL_VERSION);
+    env.header.protocol_version = SURGISIM_IPC_PROTO_VERSION;
+
+    /* Unknown message type */
+    env.header.msg_type = 999U;
+    assert(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_ping_t), 4096U) == SURGISIM_ERR_PROTOCOL_INVALID);
+    env.header.msg_type = SURGISIM_MSG_PING;
+
+    /* Truncated receive length */
+    assert(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_ping_t) - 4U, 4096U) == SURGISIM_ERR_PROTOCOL_INVALID);
+
+    /* Exceeds max_message_bytes */
+    assert(surgisim_ipc_validate_envelope(&env, sizeof(surgisim_ipc_ping_t), 32U) == SURGISIM_ERR_PROTOCOL_INVALID);
+
+    /* Zero correlation_id rejected */
+    assert(surgisim_ipc_init_header(&env.header, SURGISIM_MSG_PING, plen, 1U, 0ULL) == SURGISIM_ERR_INVALID_ARG);
+}
+
+int main(void) {
+    test_valid_messages();
+    test_invalid_messages_rejected();
+    printf("test_protocol: ALL TESTS PASSED (2 suites).\n");
+    return 0;
+}

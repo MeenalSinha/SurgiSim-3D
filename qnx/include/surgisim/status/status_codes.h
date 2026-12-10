@@ -1,0 +1,35 @@
+#ifndef SURGISIM_STATUS_CODES_H
+#define SURGISIM_STATUS_CODES_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    SURGISIM_OK = 0,
+    SURGISIM_ERR_INVALID_ARG = -1,
+    SURGISIM_ERR_CONFIG_MISSING = -2,
+    SURGISIM_ERR_CONFIG_PARSE = -3,
+    SURGISIM_ERR_CONFIG_INVALID = -4,
+    SURGISIM_ERR_POLICY_MISSING = -5,
+    SURGISIM_ERR_POLICY_INVALID = -6,
+    SURGISIM_ERR_IO = -7,
+    SURGISIM_ERR_NOMEM = -8,
+    SURGISIM_ERR_IPC_CONNECT = -9,
+    SURGISIM_ERR_IPC_SEND = -10,
+    SURGISIM_ERR_IPC_RECEIVE = -11,
+    SURGISIM_ERR_IPC_REPLY = -12,
+    SURGISIM_ERR_IPC_TIMEOUT = -13,
+    SURGISIM_ERR_PROTOCOL_VERSION = -14,
+    SURGISIM_ERR_PROTOCOL_INVALID = -15,
+    SURGISIM_ERR_NOT_READY = -16,
+    SURGISIM_ERR_SHUTDOWN = -17
+} surgisim_status_t;
+
+const char *surgisim_status_str(surgisim_status_t status);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* SURGISIM_STATUS_CODES_H */

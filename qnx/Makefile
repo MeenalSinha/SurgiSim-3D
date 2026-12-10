@@ -1,0 +1,70 @@
+CC ?= qcc
+TARGET_ARCH ?= gcc_ntox86_64
+BUILD_TYPE ?= release
+CFLAGS_BASE := -V$(TARGET_ARCH) -Iinclude -Wall -Wextra -Werror -std=c11
+
+ifeq ($(BUILD_TYPE),debug)
+    CFLAGS := $(CFLAGS_BASE) -g -O0 -DDEBUG
+else
+    CFLAGS := $(CFLAGS_BASE) -O2 -DNDEBUG
+endif
+
+OUT_DIR := build/$(BUILD_TYPE)
+
+COMMON_SRCS := \
+	src/status/status_codes.c \
+	src/common/lifecycle.c \
+	src/common/time_util.c \
+	src/logging/logger.c \
+	src/config/json_min.c \
+	src/config/runtime_config.c \
+	src/config/policy_config.c \
+	src/protocol/ipc_validation.c
+
+IPC_SRCS := src/ipc/qnx_ipc.c
+
+APPS := \
+	$(OUT_DIR)/qnx_supervisor \
+	$(OUT_DIR)/qnx_gateway \
+	$(OUT_DIR)/qnx_monitor
+
+TESTS := \
+	$(OUT_DIR)/test_foundation \
+	$(OUT_DIR)/test_protocol \
+	$(OUT_DIR)/test_qnx_ipc
+
+.PHONY: all clean check-env tests
+
+all: check-env $(APPS) $(TESTS)
+
+check-env:
+ifndef QNX_HOST
+	$(error QNX_HOST is not set. Source qnxsdp-env.sh first.)
+endif
+ifndef QNX_TARGET
+	$(error QNX_TARGET is not set. Source qnxsdp-env.sh first.)
+endif
+
+$(OUT_DIR):
+	mkdir -p $(OUT_DIR)
+
+$(OUT_DIR)/qnx_supervisor: apps/qnx_supervisor/main.c $(COMMON_SRCS) $(IPC_SRCS) | $(OUT_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(OUT_DIR)/qnx_gateway: apps/qnx_gateway/main.c $(COMMON_SRCS) $(IPC_SRCS) | $(OUT_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(OUT_DIR)/qnx_monitor: apps/qnx_monitor/main.c $(COMMON_SRCS) $(IPC_SRCS) | $(OUT_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(OUT_DIR)/test_foundation: tests/unit/test_foundation.c $(COMMON_SRCS) | $(OUT_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(OUT_DIR)/test_protocol: tests/unit/test_protocol.c $(COMMON_SRCS) | $(OUT_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(OUT_DIR)/test_qnx_ipc: tests/ipc/test_qnx_ipc.c $(COMMON_SRCS) $(IPC_SRCS) | $(OUT_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+clean:
+	rm -rf build

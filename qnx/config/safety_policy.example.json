@@ -1,0 +1,5 @@
+{
+  "policy_version": "1.0.0",
+  "rule_count": 7,
+  "notes": "Phase 3 policy metadata fixture. Deterministic ALLOW/FLAG/BLOCK rule engine is implemented in Phase 5."
+}
