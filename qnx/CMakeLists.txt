@@ -19,10 +19,15 @@ set(SURGISIM_COMMON_SRCS
     src/common/lifecycle.c
     src/common/time_util.c
     src/logging/logger.c
+    src/crypto/sha256.c
     src/config/json_min.c
     src/config/runtime_config.c
     src/config/policy_config.c
     src/protocol/ipc_validation.c
+    src/supervisor/safety_engine.c
+    src/rt/scheduler.c
+    src/monitor/watchdog.c
+    src/telemetry/telemetry.c
 )
 
 add_library(surgisim_common STATIC ${SURGISIM_COMMON_SRCS})
@@ -36,6 +41,10 @@ add_executable(test_protocol tests/unit/test_protocol.c)
 target_link_libraries(test_protocol surgisim_common)
 add_test(NAME test_protocol COMMAND test_protocol)
 
+add_executable(test_safety_and_telemetry tests/unit/test_safety_and_telemetry.c)
+target_link_libraries(test_safety_and_telemetry surgisim_common)
+add_test(NAME test_safety_and_telemetry COMMAND test_safety_and_telemetry)
+
 add_library(surgisim_ipc STATIC src/ipc/qnx_ipc.c)
 target_link_libraries(surgisim_ipc surgisim_common)
 
@@ -46,11 +55,11 @@ set_tests_properties(test_qnx_ipc PROPERTIES SKIP_RETURN_CODE 77)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
     add_executable(qnx_supervisor apps/qnx_supervisor/main.c)
-    target_link_libraries(qnx_supervisor surgisim_ipc surgisim_common)
+    target_link_libraries(qnx_supervisor surgisim_ipc surgisim_common m)
 
     add_executable(qnx_gateway apps/qnx_gateway/main.c)
-    target_link_libraries(qnx_gateway surgisim_ipc surgisim_common)
+    target_link_libraries(qnx_gateway surgisim_ipc surgisim_common m)
 
     add_executable(qnx_monitor apps/qnx_monitor/main.c)
-    target_link_libraries(qnx_monitor surgisim_ipc surgisim_common)
+    target_link_libraries(qnx_monitor surgisim_ipc surgisim_common m)
 endif()

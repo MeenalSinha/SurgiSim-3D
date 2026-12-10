@@ -12,9 +12,28 @@ static uint32_t expected_payload_size(surgisim_msg_type_t type) {
         case SURGISIM_MSG_HEALTH_RESPONSE:
             return (uint32_t)(sizeof(surgisim_ipc_health_resp_t) - sizeof(surgisim_ipc_header_t));
         case SURGISIM_MSG_SHUTDOWN_REQUEST:
+        case SURGISIM_MSG_WATCHDOG_STATUS_REQUEST:
             return 0U;
         case SURGISIM_MSG_ERROR_RESPONSE:
             return (uint32_t)(sizeof(surgisim_ipc_error_resp_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_ACTION_PROPOSAL:
+            return (uint32_t)(sizeof(surgisim_ipc_action_proposal_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_SAFETY_DECISION:
+            return (uint32_t)(sizeof(surgisim_ipc_safety_decision_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_HEARTBEAT:
+            return (uint32_t)(sizeof(surgisim_ipc_heartbeat_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_HEARTBEAT_ACK:
+            return (uint32_t)(sizeof(surgisim_ipc_heartbeat_ack_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_METRICS_REQUEST:
+            return (uint32_t)(sizeof(surgisim_ipc_metrics_req_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_METRICS_RESPONSE:
+            return (uint32_t)(sizeof(surgisim_ipc_metrics_resp_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_EVENTS_REQUEST:
+            return (uint32_t)(sizeof(surgisim_ipc_events_req_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_EVENTS_RESPONSE:
+            return (uint32_t)(sizeof(surgisim_ipc_events_resp_t) - sizeof(surgisim_ipc_header_t));
+        case SURGISIM_MSG_WATCHDOG_STATUS_RESPONSE:
+            return (uint32_t)(sizeof(surgisim_ipc_wd_status_resp_t) - sizeof(surgisim_ipc_header_t));
         default:
             return UINT32_MAX;
     }

@@ -140,24 +140,27 @@ static void test_runtime_config_valid_and_invalid(void) {
 
 static void test_policy_meta_validation(void) {
     surgisim_policy_meta_t meta;
+    surgisim_status_t st;
 
-    write_temp_file("test_pol_ok.json", "{\"policy_version\":\"1.0.0\",\"rule_count\":7}\n");
-    TEST_ASSERT(surgisim_policy_meta_load("test_pol_ok.json", &meta) == SURGISIM_OK);
+    st = surgisim_policy_meta_load("qnx/config/safety_policy.example.json", &meta);
+    if (st != SURGISIM_OK) {
+        fprintf(stderr, "policy_meta_load failed with status=%s (%d)\n", surgisim_status_str(st), (int)st);
+    }
+    TEST_ASSERT(st == SURGISIM_OK);
     TEST_ASSERT(meta.major_version == 1U);
-    TEST_ASSERT(meta.rule_count == 7U);
-    TEST_ASSERT(strlen(meta.fingerprint_hex) == 16U);
+    TEST_ASSERT(meta.rule_count == 6U);
+    TEST_ASSERT(strlen(meta.fingerprint_hex) == 64U);
 
-    write_temp_file("test_pol_badver.json", "{\"policy_version\":\"2.0.0\",\"rule_count\":7}\n");
+    write_temp_file("test_pol_badver.json", "{\"schema_version\":1,\"policy_id\":\"P\",\"policy_version\":\"2.0.0\",\"unmatched_outcome\":\"BLOCK\",\"organs\":[],\"rules\":[]}\n");
     TEST_ASSERT(surgisim_policy_meta_load("test_pol_badver.json", &meta) == SURGISIM_ERR_POLICY_INVALID);
 
-    write_temp_file("test_pol_zero.json", "{\"policy_version\":\"1.0.0\",\"rule_count\":0}\n");
-    TEST_ASSERT(surgisim_policy_meta_load("test_pol_zero.json", &meta) == SURGISIM_ERR_POLICY_INVALID);
+    write_temp_file("test_pol_allow_unmatched.json", "{\"schema_version\":1,\"policy_id\":\"P\",\"policy_version\":\"1.0.0\",\"unmatched_outcome\":\"ALLOW\",\"organs\":[],\"rules\":[]}\n");
+    TEST_ASSERT(surgisim_policy_meta_load("test_pol_allow_unmatched.json", &meta) == SURGISIM_ERR_POLICY_INVALID);
 
     TEST_ASSERT(surgisim_policy_meta_load("missing_policy.json", &meta) == SURGISIM_ERR_POLICY_MISSING);
 
-    remove("test_pol_ok.json");
     remove("test_pol_badver.json");
-    remove("test_pol_zero.json");
+    remove("test_pol_allow_unmatched.json");
 }
 
 int main(void) {
