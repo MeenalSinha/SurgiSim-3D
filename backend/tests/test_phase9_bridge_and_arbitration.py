@@ -350,3 +350,27 @@ class TestDecisionArbitratorMatrix:
         )
         assert res2.final_decision == "FAIL_CLOSED"
         assert res2.can_proceed is False
+
+
+@pytest.mark.asyncio
+async def test_bridge_health_tracks_last_checked_utc_and_restart_replay_floor():
+    from qnx_bridge.health import ReplayProtectionCache
+
+    cache = ReplayProtectionCache(max_capacity=16)
+    cache.register_outbound("REQ-1", "RESTART-S1", 1)
+    cache.register_outbound("REQ-2", "RESTART-S1", 2)
+
+    # Simulated restart: fresh cache seeded from persisted DB high-water mark = 2
+    restarted_cache = ReplayProtectionCache(max_capacity=16)
+    restarted_cache.seed_session_sequence("RESTART-S1", 2)
+    with pytest.raises(QnxReplayError):
+        restarted_cache.register_outbound("REQ-NEW-1", "RESTART-S1", 2)
+    restarted_cache.register_outbound("REQ-NEW-3", "RESTART-S1", 3)
+
+    # Unreachable host updates health.last_checked_utc and remains connected=False
+    from qnx_bridge.exceptions import QnxBridgeError
+    client = QnxBridgeClient(host="127.0.0.1", port=1, hmac_key=TEST_HMAC_KEY, connect_timeout_ms=100)
+    with pytest.raises(QnxBridgeError):
+        await client.check_health("CHK-UTC-1")
+    assert client.health.last_checked_utc is not None
+    assert client.health.connected is False

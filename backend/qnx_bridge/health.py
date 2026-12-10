@@ -68,5 +68,6 @@ class BridgeHealthStatus:
     supervisor_health: str = "UNKNOWN"
     policy_version: Optional[str] = None
     policy_sha256: Optional[str] = None
+    last_checked_utc: Optional[str] = None
     total_requests: int = 0
     total_failures: int = 0

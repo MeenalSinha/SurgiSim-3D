@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 from typing import Optional
 
 from pydantic import ValidationError
@@ -178,11 +179,13 @@ class QnxBridgeClient:
                 self.health.policy_sha256 = decision.policy_sha256
                 self.health.last_error = None
                 self.health.last_reason_code = None
+                self.health.last_checked_utc = datetime.now(timezone.utc).isoformat()
                 return decision
             except QnxBridgeError as exc:
                 self.health.total_failures += 1
                 self.health.last_error = str(exc)
                 self.health.last_reason_code = exc.reason_code
+                self.health.last_checked_utc = datetime.now(timezone.utc).isoformat()
                 log.warning(
                     "qnx_bridge.fail_closed",
                     extra={"reason_code": exc.reason_code, "error": str(exc)},
@@ -208,8 +211,10 @@ class QnxBridgeClient:
                 self.health.supervisor_health = resp.supervisor_health
                 self.health.policy_version = resp.policy_version
                 self.health.policy_sha256 = resp.policy_sha256
+                self.health.last_checked_utc = datetime.now(timezone.utc).isoformat()
                 return resp
             except QnxBridgeError as exc:
                 self.health.last_error = str(exc)
                 self.health.last_reason_code = exc.reason_code
+                self.health.last_checked_utc = datetime.now(timezone.utc).isoformat()
                 raise

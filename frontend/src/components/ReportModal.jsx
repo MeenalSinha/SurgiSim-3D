@@ -94,6 +94,31 @@ export default function ReportModal({ report, onClose }) {
             </div>
           )}
 
+          {/* QNX Safety Supervision Summary */}
+          {report.qnx_summary && (
+            <div className="bg-slate-50 rounded-lg border border-slate-200 p-4">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
+                QNX Supervision Summary ({report.data_source || 'database'})
+              </p>
+              <div className="grid grid-cols-2 gap-y-2 gap-x-8">
+                {[
+                  ['Supervisor Health', report.qnx_summary.supervisor_health ?? 'UNKNOWN'],
+                  ['Policy Version', report.qnx_summary.policy_version ?? 'unavailable'],
+                  ['QNX ALLOW', report.qnx_summary.allow_count ?? 0],
+                  ['QNX BLOCK', report.qnx_summary.block_count ?? 0],
+                  ['Comm Failures', report.qnx_summary.communication_failures ?? 0],
+                  ['Deadline Misses', report.qnx_summary.deadline_misses ?? 0],
+                  ['Missing Telemetry', report.qnx_summary.telemetry_missing_count ?? 0],
+                ].map(([label, val]) => (
+                  <div key={label} className="flex justify-between">
+                    <span className="text-xs text-slate-500">{label}</span>
+                    <span className="text-xs font-mono font-medium text-slate-700">{val}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Safety assessment */}
           {summary.safety_summary && (
             <div className={`rounded-lg border p-3 ${
@@ -147,7 +172,7 @@ export default function ReportModal({ report, onClose }) {
         {/* Footer */}
         <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-between flex-shrink-0">
           <p className="text-xs text-slate-400 font-mono">
-            Generated: {new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC
+            Generated: {report.generated_at_utc || '—'}
           </p>
           <button
             onClick={onClose}

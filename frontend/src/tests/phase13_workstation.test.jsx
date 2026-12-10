@@ -6,6 +6,7 @@ import QnxSafetyBanner from '../components/QnxSafetyBanner'
 import SessionManager from '../components/SessionManager'
 import Sidebar from '../components/Sidebar'
 import ExplanationPanel from '../components/ExplanationPanel'
+import ReportModal from '../components/ReportModal'
 import AuditLog from '../components/AuditLog'
 import { getZoneDisplayRadius, getOrganDimensions, formatPoint3D } from '../utils/geometry'
 
@@ -194,5 +195,46 @@ describe('Phase 13 Frontend & 3D Geometry Suite', () => {
     render(<Sidebar patientData={null} anatomyModel={null} lastResult={null} />)
     expect(screen.queryByText(/all agents online/i)).not.toBeInTheDocument()
     expect(screen.getByText(/awaiting action/i)).toBeInTheDocument()
+  })
+
+  it('ReportModal renders durable risk metrics, QNX summary, and server timestamp', () => {
+    render(
+      <ReportModal
+        onClose={vi.fn()}
+        report={{
+          session_id: 'S-REP-1',
+          patient_id: 'DEMO-001',
+          organ: 'liver',
+          data_source: 'persistent_database',
+          generated_at_utc: '2026-12-10T15:00:00Z',
+          total_actions: 2,
+          high_risk_actions: 1,
+          compliance_violations: 1,
+          summary: {
+            total_actions: 2,
+            actions_approved: 1,
+            actions_flagged: 0,
+            actions_blocked: 1,
+            average_risk_score: 0.45,
+            peak_risk_score: 0.85,
+            compliance_violation_rate: 0.5,
+            safety_summary: 'POOR — 1 blocked/fail-closed action(s) recorded.',
+          },
+          qnx_summary: {
+            supervisor_health: 'HEALTHY',
+            policy_version: '1.0.0',
+            allow_count: 1,
+            block_count: 1,
+            communication_failures: 0,
+            deadline_misses: 0,
+            telemetry_missing_count: 0,
+          },
+        }}
+      />
+    )
+    expect(screen.getByText('45%')).toBeInTheDocument()
+    expect(screen.getByText('85%')).toBeInTheDocument()
+    expect(screen.getByText(/QNX Supervision Summary/)).toBeInTheDocument()
+    expect(screen.getByText(/2026-12-10T15:00:00Z/)).toBeInTheDocument()
   })
 })

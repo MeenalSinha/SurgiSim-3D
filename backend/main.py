@@ -8,6 +8,7 @@ import math
 from contextlib import asynccontextmanager
 import time
 from typing import Literal, Optional
+import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,6 +26,7 @@ from core.security import get_password_hash
 from core.seeding import seed_production_data
 from core.state import SimulationState
 from db.engine import get_db_manager
+from db.models import SimulationSessionModel
 from db.repositories import OwnershipError
 from middleware.rate_limit import RateLimitMiddleware
 from middleware.request_id import RequestIDMiddleware, get_request_id
@@ -242,6 +244,7 @@ async def health(request: Request):
             "last_reason_code": bridge.health.last_reason_code,
             "total_requests": bridge.health.total_requests,
             "total_failures": bridge.health.total_failures,
+            "last_checked_utc": bridge.health.last_checked_utc,
             "probe_mode": "cached_bridge_state",
         }
         if bridge is not None
@@ -481,6 +484,8 @@ async def simulate_action(
             return result
     except OwnershipError as exc:
         raise HTTPException(status_code=403, detail="Access denied") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except HTTPException:
         raise
     except Exception as exc:
@@ -608,14 +613,19 @@ async def reset_simulation(
         async with mgr.session() as sess:
             svc = SessionService(sess)
             await svc.delete_session(session_id=patient_id, owner_username=user.username)
+            # If the prior session had immutable audit_events, delete_session soft-deleted it so
+            # its primary key remains in simulation_sessions. Check before creating; if still present,
+            # mint a fresh reset session ID so append-only history is preserved without PK collision.
+            existing = await sess.get(SimulationSessionModel, patient_id)
+            target_id = patient_id if existing is None else f"{patient_id}-RESET-{uuid.uuid4().hex[:8].upper()}"
             model, state = await svc.get_or_create_owned_state(
-                session_id=patient_id, owner_username=user.username
+                session_id=target_id, owner_username=user.username
             )
             orc = AgentOrchestrator(state, settings=settings)
             await _load_demo(orc, request.app.state.demo_data)
             await svc.sync_session_snapshot(model, state)
             await sess.commit()
-            return {"status": "reset", "session_id": patient_id}
+            return {"status": "reset", "session_id": target_id, "archived_session_id": patient_id if existing is not None else None}
     except OwnershipError as exc:
         raise HTTPException(status_code=403, detail="Access denied") from exc
 

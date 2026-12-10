@@ -151,3 +151,44 @@ async def test_request_id_sanitization_system_events_immutability_and_partial_tr
             assert pdata["chain_complete"] is False
             assert pdata["partial_trace"] is True
             assert "proposed_action" in pdata["missing_links"]
+
+
+@pytest.mark.asyncio
+async def test_missing_qnx_telemetry_persists_null_and_populates_durable_report_metrics(tmp_path, monkeypatch):
+    from httpx import ASGITransport, AsyncClient
+    import importlib
+    from core.config import get_settings
+
+    db_file = tmp_path / "p14_null_telemetry.db"
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("QNX_BRIDGE_ENABLED", "false")
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "ObsNullTelemetry!123")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_file.as_posix()}")
+    get_settings.cache_clear()
+
+    import main as main_mod
+    importlib.reload(main_mod)
+    app = main_mod.app
+
+    async with main_mod.lifespan(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            tok = (
+                await client.post("/v1/token", data={"username": "admin", "password": "ObsNullTelemetry!123"})
+            ).json()["access_token"]
+            hdr = {"Authorization": f"Bearer {tok}"}
+
+            r_sim = await client.post("/v1/simulate", json={"x": 0.1, "y": 0.2, "z": 0.0}, headers=hdr)
+            assert r_sim.status_code == 200
+
+            r_rep = await client.get("/v1/report", headers=hdr)
+            assert r_rep.status_code == 200
+            rep = r_rep.json()
+            assert rep["action_history"][0]["qnx_duration_ns"] is None
+            assert rep["action_history"][0]["qnx_deadline_met"] is None
+            assert rep["action_history"][0]["telemetry_available"] is False
+            assert rep["qnx_summary"]["deadline_misses"] == 0
+            assert rep["qnx_summary"]["telemetry_missing_count"] == 1
+            assert isinstance(rep["summary"]["average_risk_score"], float)
+            assert isinstance(rep["summary"]["peak_risk_score"], float)
+            assert "safety_summary" in rep["summary"]
