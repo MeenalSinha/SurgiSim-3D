@@ -1,124 +1,144 @@
 """
-Session Store — abstracts state persistence.
-
-Current implementation: in-process dict (single worker).
-Production swap: replace InMemorySessionStore with RedisSessionStore
-without changing any caller code.
-
-Usage:
-    store = get_session_store()
-    state = store.get_or_create(session_id)
-    store.save(session_id, state)
+Session Store — refactored to delegate to SQLAlchemy SessionService with ownership enforcement.
 """
-import sqlite3
-import json
+from __future__ import annotations
+
 import threading
 from abc import ABC, abstractmethod
 from typing import Optional
 
 from core.state import SimulationState
-from core.database import load_session, save_session
+from db.engine import get_db_manager
+from services.session_service import SessionService
+
 
 class SessionStore(ABC):
     @abstractmethod
-    async def get(self, session_id: str) -> Optional[SimulationState]:
+    async def get(self, session_id: str, owner_username: str = "admin") -> Optional[SimulationState]:
         ...
 
     @abstractmethod
-    async def get_or_create(self, session_id: str) -> SimulationState:
+    async def get_or_create(self, session_id: str, owner_username: str = "admin") -> SimulationState:
         ...
 
     @abstractmethod
-    async def save(self, session_id: str, state: SimulationState) -> None:
+    async def save(self, session_id: str, state: SimulationState, owner_username: str = "admin") -> None:
         ...
 
     @abstractmethod
-    async def delete(self, session_id: str) -> None:
+    async def delete(self, session_id: str, owner_username: str = "admin") -> bool:
         ...
 
 
 class InMemorySessionStore(SessionStore):
-    """Thread-safe in-memory store. Suitable for single-worker deployment."""
+    """Thread-safe in-memory store for isolated unit tests."""
 
-    def __init__(self, max_sessions: int = 1000):
-        self._store: dict[str, SimulationState] = {}
+    def __init__(self, max_sessions: int = 1000) -> None:
+        self._store: dict[str, tuple[str, SimulationState]] = {}
         self._lock = threading.Lock()
         self._max_sessions = max_sessions
 
-    async def get(self, session_id: str) -> Optional[SimulationState]:
+    async def get(self, session_id: str, owner_username: str = "admin") -> Optional[SimulationState]:
         with self._lock:
-            return self._store.get(session_id)
+            item = self._store.get(session_id)
+            if item is None:
+                return None
+            owner, state = item
+            if owner != owner_username:
+                raise PermissionError(f"User {owner_username} does not own session {session_id}")
+            return state
 
-    async def get_or_create(self, session_id: str) -> SimulationState:
+    async def get_or_create(self, session_id: str, owner_username: str = "admin") -> SimulationState:
         with self._lock:
             if session_id not in self._store:
                 if len(self._store) >= self._max_sessions:
-                    # Evict oldest entry (FIFO)
                     oldest = next(iter(self._store))
                     del self._store[oldest]
-                self._store[session_id] = SimulationState()
-            return self._store[session_id]
+                st = SimulationState()
+                st.session_id = session_id
+                self._store[session_id] = (owner_username, st)
+            owner, state = self._store[session_id]
+            if owner != owner_username:
+                raise PermissionError(f"User {owner_username} does not own session {session_id}")
+            return state
 
-    async def save(self, session_id: str, state: SimulationState) -> None:
+    async def save(self, session_id: str, state: SimulationState, owner_username: str = "admin") -> None:
         with self._lock:
-            self._store[session_id] = state
+            if session_id in self._store and self._store[session_id][0] != owner_username:
+                raise PermissionError(f"User {owner_username} does not own session {session_id}")
+            self._store[session_id] = (owner_username, state)
 
-    async def delete(self, session_id: str) -> None:
+    async def delete(self, session_id: str, owner_username: str = "admin") -> bool:
         with self._lock:
-            self._store.pop(session_id, None)
+            item = self._store.get(session_id)
+            if item is None:
+                return False
+            if item[0] != owner_username:
+                raise PermissionError(f"User {owner_username} does not own session {session_id}")
+            del self._store[session_id]
+            return True
 
-    def count(self) -> int:
-        with self._lock:
-            return len(self._store)
 
+class SQLAlchemySessionStore(SessionStore):
+    """Normalized SQLAlchemy 2.x persistent session store with ownership enforcement."""
 
-class SQLiteSessionStore(SessionStore):
-    """Persistent SQLite session store. Production ready for multi-worker."""
-
-    async def get(self, session_id: str) -> Optional[SimulationState]:
-        data = await load_session(session_id)
-        if not data:
+    async def get(self, session_id: str, owner_username: str = "admin") -> Optional[SimulationState]:
+        mgr = get_db_manager()
+        if mgr is None:
             return None
-        state = SimulationState()
-        # Handle simple dict update (SimulationState is a simple object)
-        for key, value in data.items():
-            setattr(state, key, value)
-        return state
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            user = await svc.users.get_by_username(owner_username)
+            if user is None:
+                return None
+            model = await svc.sessions.get_owned(session_id, user.id)
+            if model is None:
+                return None
+            _, state = await svc.get_or_create_owned_state(
+                session_id=session_id, owner_username=owner_username
+            )
+            return state
 
-    async def get_or_create(self, session_id: str) -> SimulationState:
-        state = await self.get(session_id)
-        if not state:
-            state = SimulationState()
-            state.session_id = session_id
-            await self.save(session_id, state)
-        return state
+    async def get_or_create(self, session_id: str, owner_username: str = "admin") -> SimulationState:
+        mgr = get_db_manager()
+        if mgr is None:
+            raise RuntimeError("DatabaseManager is not initialized")
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            _, state = await svc.get_or_create_owned_state(
+                session_id=session_id, owner_username=owner_username
+            )
+            await sess.commit()
+            return state
 
-    async def save(self, session_id: str, state: SimulationState) -> None:
-        # Convert state to serializable dict
-        data = {
-            "session_id": state.session_id,
-            "audit_log": state.audit_log,
-            "actions": state.actions,
-            "patient_data": state.patient_data,
-            "anatomy_model": state.anatomy_model,
-            "action_counter": state.action_counter,
-            "high_risk_count": state.high_risk_count,
-            "compliance_violations": state.compliance_violations,
-        }
-        await save_session(session_id, data)
+    async def save(self, session_id: str, state: SimulationState, owner_username: str = "admin") -> None:
+        mgr = get_db_manager()
+        if mgr is None:
+            raise RuntimeError("DatabaseManager is not initialized")
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            model, _ = await svc.get_or_create_owned_state(
+                session_id=session_id, owner_username=owner_username
+            )
+            await svc.sync_session_snapshot(model, state)
+            await sess.commit()
 
-    async def delete(self, session_id: str) -> None:
-        # Not implemented in database.py yet, but optional for now
-        pass
+    async def delete(self, session_id: str, owner_username: str = "admin") -> bool:
+        mgr = get_db_manager()
+        if mgr is None:
+            raise RuntimeError("DatabaseManager is not initialized")
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            deleted = await svc.delete_session(session_id=session_id, owner_username=owner_username)
+            await sess.commit()
+            return deleted
 
 
-# Singleton
-_store_instance: Optional[SessionStore] = None
+_session_store: Optional[SessionStore] = None
 
 
 def get_session_store() -> SessionStore:
-    global _store_instance
-    if _store_instance is None:
-        # Default to SQLite for production readiness
-        _store_instance = SQLiteSessionStore()
-    return _store_instance
+    global _session_store
+    if _session_store is None:
+        _session_store = SQLAlchemySessionStore()
+    return _session_store

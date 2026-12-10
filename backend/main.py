@@ -1,108 +1,122 @@
 """
-SurgiSim-3D — FastAPI Application Entry Point
-
-Production features implemented:
-  - Pydantic v2 input validation with bounds + NaN guard
-  - CORS via CORS_ORIGINS environment variable
-  - Request ID middleware (X-Request-ID tracing)
-  - Rate limiting: 60 req/min per IP on /simulate (configurable)
-  - Structured JSON logging on every request
-  - API versioning under /v1/
-  - Paginated audit log
-  - Session-aware state (multi-session capable via session store)
-  - /health and /v1/health endpoints for monitoring
+SurgiSim-RT — FastAPI Application Entry Point (Phases 9–11 Integrated)
 """
-import math
-import os
-import time
+from __future__ import annotations
+
 import json
+import math
 from contextlib import asynccontextmanager
+import time
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query, Request, Depends
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from agents.orchestrator import AgentOrchestrator
-from api.auth import router as auth_router, get_current_user
-from core.database import init_db
+from api.auth import get_current_user, router as auth_router
+from core.arbitrator import DecisionArbitrator
+from core.config import Settings, get_settings
+from core.database import check_db_health, close_db, init_db
 from core.logging import get_logger
-from core.session_store import get_session_store
+from core.seeding import seed_production_data
 from core.state import SimulationState
+from db.engine import get_db_manager
+from db.repositories import OwnershipError
 from middleware.rate_limit import RateLimitMiddleware
 from middleware.request_id import RequestIDMiddleware, get_request_id
+from qnx_bridge.client import QnxBridgeClient
+from services.session_service import SessionService
 
 log = get_logger("surgisim.api")
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
 
-DEMO_DATA_PATH = "data/demo_patient.json"
-if os.path.exists(DEMO_DATA_PATH):
-    with open(DEMO_DATA_PATH) as f:
-        DEMO_DATA = json.load(f)
-else:
-    DEMO_DATA = {}
+def _load_demo_data(settings: Settings) -> dict:
+    if settings.demo_patient_path and settings.demo_patient_path.exists():
+        return json.loads(settings.demo_patient_path.read_text(encoding="utf-8"))
+    return {}
 
-async def _load_demo(orc: AgentOrchestrator, state: SimulationState) -> dict:
-    """Load demo patient into state, return anatomy model."""
-    profile = await orc.run_input_agent(DEMO_DATA)
-    anatomy = await orc.run_anatomy_agent(profile)
-    return anatomy
 
-async def _get_session(session_id: str) -> tuple[AgentOrchestrator, SimulationState]:
-    store = get_session_store()
-    state = await store.get_or_create(session_id)
-    orc = AgentOrchestrator(state)
-    return orc, state
+async def _load_demo(orc: AgentOrchestrator, demo_data: dict) -> dict:
+    profile = await orc.run_input_agent(demo_data)
+    return await orc.run_anatomy_agent(profile)
 
-# ── Lifespan ──────────────────────────────────────────────────────────────────
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    log.info("SurgiSim-3D starting", extra={"version": "1.0.0"})
-    from core.seeding import seed_production_data
-    await init_db()
-    await seed_production_data()
-    
-    # Pre-warm the demo session
-    store = get_session_store()
-    state = await store.get_or_create("DEMO")
-    orc = AgentOrchestrator(state)
-    await _load_demo(orc, state)
-    await store.save("DEMO", state)
-    log.info("Demo session pre-warmed")
-    
-    yield
-    log.info("SurgiSim-3D shutting down")
+    settings = get_settings()
+    app.state.settings = settings
+    app.state.demo_data = _load_demo_data(settings)
+    app.state.arbitrator = DecisionArbitrator()
+    app.state.qnx_bridge = None
 
-# ── App ───────────────────────────────────────────────────────────────────────
+    log.info("SurgiSim-RT starting", extra={"version": "2.0.0", "env": settings.app_env})
+    await init_db(settings=settings, run_migrations=True)
+    await seed_production_data()
+
+    if settings.qnx_bridge_enabled:
+        hmac_bytes = (
+            settings.qnx_ipc_hmac_key.get_secret_value().encode("utf-8")
+            if settings.qnx_ipc_hmac_key is not None
+            else None
+        )
+        app.state.qnx_bridge = QnxBridgeClient(
+            host=settings.qnx_gateway_host,
+            port=settings.qnx_gateway_port,
+            hmac_key=hmac_bytes,
+            connect_timeout_ms=settings.qnx_connect_timeout_ms,
+            request_timeout_ms=settings.qnx_request_timeout_ms,
+            max_message_bytes=settings.qnx_max_message_bytes,
+            reconnect_backoff_ms=settings.qnx_reconnect_backoff_ms,
+            replay_cache_capacity=settings.qnx_replay_cache_capacity,
+            expected_policy_version=settings.qnx_expected_policy_version,
+            expected_policy_sha256=settings.qnx_expected_policy_sha256,
+        )
+
+    # Pre-warm demo session under admin owner
+    mgr = get_db_manager()
+    if mgr is not None:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            model, state = await svc.get_or_create_owned_state(
+                session_id="DEMO", owner_username="admin"
+            )
+            orc = AgentOrchestrator(state, settings=settings)
+            await _load_demo(orc, app.state.demo_data)
+            await svc.sync_session_snapshot(model, state)
+            await sess.commit()
+            log.info("Demo session pre-warmed")
+
+    yield
+
+    if app.state.qnx_bridge is not None:
+        await app.state.qnx_bridge.close()
+    await close_db()
+    log.info("SurgiSim-RT shut down cleanly")
+
 
 app = FastAPI(
-    title="SurgiSim-3D API",
-    description="Multi-agent pre-operative surgical decision system",
-    version="1.0.0",
+    title="SurgiSim-RT API",
+    description="Real-time surgical simulation & QNX safety supervision research platform",
+    version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
 )
 
+_boot_settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        o.strip()
-        for o in os.environ.get(
-            "CORS_ORIGINS", "http://localhost:5173,http://localhost:3000,http://localhost"
-        ).split(",")
-    ],
+    allow_origins=_boot_settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(RequestIDMiddleware)
-
 app.include_router(auth_router, prefix="/v1")
+
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
@@ -112,23 +126,24 @@ async def log_requests(request: Request, call_next):
     log.info(
         "request",
         extra={
-            "method":      request.method,
-            "path":        request.url.path,
-            "status":      response.status_code,
+            "method": request.method,
+            "path": request.url.path,
+            "status": response.status_code,
             "duration_ms": duration_ms,
-            "request_id":  get_request_id(),
+            "request_id": get_request_id(),
         },
     )
     return response
 
+
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
 class SimulateRequest(BaseModel):
-    x:           float = Field(..., ge=-10.0, le=10.0)
-    y:           float = Field(..., ge=-10.0, le=10.0)
-    z:           float = Field(..., ge=-10.0, le=10.0)
+    x: float = Field(..., ge=-10.0, le=10.0)
+    y: float = Field(..., ge=-10.0, le=10.0)
+    z: float = Field(..., ge=-10.0, le=10.0)
     action_type: Optional[str] = Field("incision", pattern=r"^(incision|probe|biopsy|cauterize)$")
-    patient_id:  Optional[str] = Field("DEMO", max_length=64)
+    patient_id: Optional[str] = Field("DEMO", max_length=64)
 
     @field_validator("x", "y", "z")
     @classmethod
@@ -137,93 +152,223 @@ class SimulateRequest(BaseModel):
             raise ValueError("Coordinate must be finite")
         return round(v, 6)
 
+
 class PatientDataRequest(BaseModel):
-    patient_id:    str = Field(..., min_length=1, max_length=64)
-    age:           int = Field(..., ge=0, le=120)
-    organ:         str = Field(..., pattern=r"^(liver|brain|kidney)$")
+    patient_id: str = Field(..., min_length=1, max_length=64)
+    age: int = Field(..., ge=0, le=120)
+    organ: str = Field(..., pattern=r"^(liver|brain|kidney)$")
     comorbidities: list[str] = Field(default_factory=list)
     scan_metadata: dict = Field(default_factory=dict)
+
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @app.get("/", include_in_schema=False)
 def root():
-    return {"status": "SurgiSim-3D API running", "version": "1.0.0"}
+    return {"status": "SurgiSim-RT API running", "version": "2.0.0"}
+
 
 @app.get("/v1/health", tags=["monitoring"])
-async def health():
-    return {"status": "healthy", "request_id": get_request_id()}
-
-@app.get("/v1/patient/demo", tags=["patient"])
-async def get_demo_patient():
-    store = get_session_store()
-    state = await store.get_or_create("DEMO")
-    orc = AgentOrchestrator(state)
-    anatomy = await _load_demo(orc, state)
-    await store.save("DEMO", state)
-    return {**DEMO_DATA, "anatomy_model": anatomy, "session_id": "DEMO"}
-
-@app.post("/v1/patient/load", tags=["patient"])
-async def load_patient(data: PatientDataRequest):
-    store = get_session_store()
-    state = await store.get_or_create(data.patient_id)
-    orc = AgentOrchestrator(state)
-    profile = await orc.run_input_agent(data.model_dump())
-    anatomy = await orc.run_anatomy_agent(profile)
-    await store.save(data.patient_id, state)
-    return {"patient_id": data.patient_id, "anatomy_model": anatomy, "status": "loaded"}
-
-@app.post("/v1/simulate", tags=["simulation"])
-async def simulate_action(req: SimulateRequest, current_user: str = Depends(get_current_user)):
-    session_id = req.patient_id or "DEMO"
-    orc, state = await _get_session(session_id)
-    
-    if not state.anatomy_model:
-        if session_id == "DEMO":
-            await _load_demo(orc, state)
-        else:
-            raise HTTPException(status_code=400, detail="Load patient first")
-
-    try:
-        result = await orc.run_full_pipeline(
-            action={"x": req.x, "y": req.y, "z": req.z, "type": req.action_type},
-            patient_id=session_id
-        )
-        await get_session_store().save(session_id, state)
-        return result
-    except Exception as e:
-        log.error("pipeline_error", extra={"error": str(e)})
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/v1/audit-log", tags=["audit"])
-async def get_audit_log(patient_id: str = "DEMO", page: int = 1, per_page: int = 50):
-    _, state = await _get_session(patient_id)
-    structured = [e for e in state.audit_log if "compliance_decision" in e]
-    start = (page - 1) * per_page
+async def health(request: Request):
+    db_ok = await check_db_health()
+    bridge: Optional[QnxBridgeClient] = getattr(request.app.state, "qnx_bridge", None)
+    qnx_info = (
+        {
+            "enabled": True,
+            "connected": bridge.health.connected,
+            "supervisor_health": bridge.health.supervisor_health,
+            "last_reason_code": bridge.health.last_reason_code,
+        }
+        if bridge is not None
+        else {"enabled": False}
+    )
     return {
-        "total": len(structured),
-        "entries": list(reversed(structured))[start:start+per_page]
+        "status": "healthy" if db_ok else "degraded",
+        "database": "healthy" if db_ok else "unavailable",
+        "qnx_bridge": qnx_info,
+        "request_id": get_request_id(),
     }
 
+
+@app.get("/v1/patient/demo", tags=["patient"])
+async def get_demo_patient(request: Request):
+    settings: Settings = request.app.state.settings
+    demo_data: dict = request.app.state.demo_data
+    orc = AgentOrchestrator(SimulationState(), settings=settings)
+    anatomy = await _load_demo(orc, demo_data)
+    return {**demo_data, "anatomy_model": anatomy, "session_id": "DEMO"}
+
+
+@app.post("/v1/patient/load", tags=["patient"])
+async def load_patient(
+    data: PatientDataRequest,
+    request: Request,
+    current_user: str = Depends(get_current_user),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    settings: Settings = request.app.state.settings
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            model, state = await svc.get_or_create_owned_state(
+                session_id=data.patient_id, owner_username=current_user, default_organ=data.organ
+            )
+            orc = AgentOrchestrator(state, settings=settings)
+            profile = await orc.run_input_agent(data.model_dump())
+            anatomy = await orc.run_anatomy_agent(profile)
+            await svc.sync_session_snapshot(model, state)
+            await sess.commit()
+            return {"patient_id": data.patient_id, "anatomy_model": anatomy, "status": "loaded"}
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@app.post("/v1/simulate", tags=["simulation"])
+async def simulate_action(
+    req: SimulateRequest,
+    request: Request,
+    current_user: str = Depends(get_current_user),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    settings: Settings = request.app.state.settings
+    session_id = req.patient_id or "DEMO"
+    bridge: Optional[QnxBridgeClient] = getattr(request.app.state, "qnx_bridge", None)
+    arbitrator: DecisionArbitrator = getattr(request.app.state, "arbitrator", DecisionArbitrator())
+
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            model, state = await svc.get_or_create_owned_state(
+                session_id=session_id, owner_username=current_user
+            )
+            orc = AgentOrchestrator(
+                state,
+                settings=settings,
+                qnx_bridge=bridge,
+                arbitrator=arbitrator,
+                require_qnx=settings.qnx_bridge_enabled,
+            )
+            if not state.anatomy_model:
+                if session_id == "DEMO":
+                    await _load_demo(orc, request.app.state.demo_data)
+                else:
+                    raise HTTPException(status_code=400, detail="Load patient first")
+
+            result = await orc.run_full_pipeline(
+                action={"x": req.x, "y": req.y, "z": req.z, "type": req.action_type},
+                patient_id=session_id,
+            )
+            await svc.sync_session_snapshot(model, state)
+            await svc.persist_pipeline_outcome(model=model, pipeline_result=result)
+            await sess.commit()
+            return result
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.error("pipeline_or_db_error", extra={"error": str(exc)})
+        raise HTTPException(status_code=503, detail=f"Simulation persistence failed: {exc}") from exc
+
+
+@app.get("/v1/audit-log", tags=["audit"])
+async def get_audit_log(
+    patient_id: str = "DEMO",
+    page: int = 1,
+    per_page: int = 50,
+    current_user: str = Depends(get_current_user),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            return await svc.get_audit_log(
+                session_id=patient_id, owner_username=current_user, page=page, per_page=per_page
+            )
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
 @app.get("/v1/report", tags=["report"])
-async def get_report(patient_id: str = "DEMO", current_user: str = Depends(get_current_user)):
-    orc, _ = await _get_session(patient_id)
-    return orc.generate_report()
+async def get_report(
+    request: Request,
+    patient_id: str = "DEMO",
+    current_user: str = Depends(get_current_user),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    settings: Settings = request.app.state.settings
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            _, state = await svc.get_or_create_owned_state(
+                session_id=patient_id, owner_username=current_user
+            )
+            orc = AgentOrchestrator(state, settings=settings)
+            return orc.generate_report()
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
 
 @app.post("/v1/reset", tags=["session"])
-async def reset_simulation(patient_id: str = "DEMO"):
-    store = get_session_store()
-    state = SimulationState()
-    orc = AgentOrchestrator(state)
-    await _load_demo(orc, state)
-    await store.save(patient_id, state)
-    return {"status": "reset"}
+async def reset_simulation(
+    request: Request,
+    patient_id: str = "DEMO",
+    current_user: str = Depends(get_current_user),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    settings: Settings = request.app.state.settings
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            await svc.delete_session(session_id=patient_id, owner_username=current_user)
+            model, state = await svc.get_or_create_owned_state(
+                session_id=patient_id, owner_username=current_user
+            )
+            orc = AgentOrchestrator(state, settings=settings)
+            await _load_demo(orc, request.app.state.demo_data)
+            await svc.sync_session_snapshot(model, state)
+            await sess.commit()
+            return {"status": "reset", "session_id": patient_id}
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@app.delete("/v1/sessions/{session_id}", tags=["session"])
+async def delete_session_endpoint(
+    session_id: str,
+    current_user: str = Depends(get_current_user),
+):
+    mgr = get_db_manager()
+    if mgr is None:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    try:
+        async with mgr.session() as sess:
+            svc = SessionService(sess)
+            deleted = await svc.delete_session(session_id=session_id, owner_username=current_user)
+            await sess.commit()
+            if not deleted:
+                raise HTTPException(status_code=404, detail="Session not found")
+            return {"status": "deleted", "session_id": session_id}
+    except OwnershipError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
 
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
     log.error("unhandled_exception", extra={"error": str(exc)})
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host=_boot_settings.api_host, port=_boot_settings.api_port, reload=True)

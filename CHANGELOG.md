@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [2.0.0-alpha] - 2026-12-10 (SurgiSim-RT Phases 2–11)
+
+### Added
+- **Native QNX 8.0 Subsystem (`qnx/`)**: Modular C11 safety supervisor, gateway, and monitor (`qnx_supervisor`, `qnx_gateway`, `qnx_monitor`), native IPC wrappers, deterministic policy SHA-256 engine, `SCHED_FIFO` deadline tracker, watchdog fault latching, and telemetry ring/histograms (host-verified; native `qcc`/QEMU blocked pending SDK).
+- **Phase 9 FastAPI–QNX Bridge (`backend/qnx_bridge/`, `backend/core/arbitrator.py`)**: Async TCP `SRT1` binary framing, constant-time HMAC-SHA256, bounded replay cache, and fail-closed `DecisionArbitrator`.
+- **Phase 10 Agent Refactoring (`backend/core/config.py`, `backend/agents/`)**: Centralized `BaseSettings`, validated `risk_models.json`, `NaN`/`Inf` rejection, fail-closed `ComplianceGuardrailAgent`, and `ExplanationContract` schema parity with `ExplanationPanel.jsx`.
+- **Phase 11 Database & Session Architecture (`backend/db/`, `backend/services/`, `backend/alembic/`)**: SQLAlchemy 2.x async normalized ORM, Alembic migrations, SQLite WAL + append-only `audit_events` triggers, PostgreSQL `asyncpg` support, session ownership enforcement, and safe legacy SQLite migration with quarantine.
+
 ## [1.0.0] - 2026-04-10
 
 ### Added

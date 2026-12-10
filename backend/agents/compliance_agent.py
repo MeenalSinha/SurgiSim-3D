@@ -1,43 +1,70 @@
 """
 Agent 5: Compliance Guardrail Agent
-Enforces medical safety rules and blocks or flags dangerous actions.
-
-Rules are defined as named methods to allow pickling (multiprocessing-safe)
-and to enable unit testing of individual rules.
+Enforces deterministic analytical safety rules with strict fail-closed loading & evaluation.
 """
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any, Optional
+
 from core.logging import get_logger
 
 log = get_logger("agents.compliance")
 
+_DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_ALLOWED_STATUSES = {"BLOCKED", "FLAGGED", "ADVISORY", "APPROVED"}
+_REQUIRED_RULE_FIELDS = ("rule_id", "name", "method_name", "status", "severity", "message", "guideline")
+
 
 class ComplianceGuardrailAgent:
     """
-    Evaluates surgical actions against an ordered set of safety rules.
-    Rules are checked in priority order; BLOCKED rules short-circuit remaining checks.
+    Evaluates surgical actions against an ordered set of validated safety rules.
+    Fails closed on missing, empty, or malformed compliance rules, or rule evaluation errors.
     """
 
-    def __init__(self, rules_path: str = "data/compliance_rules.json"):
-        self.rules_path = rules_path
-        self._rules = []
+    def __init__(self, rules_path: Optional[str | Path] = None) -> None:
+        self.rules_path = Path(rules_path) if rules_path else (_DEFAULT_DATA_DIR / "compliance_rules.json")
+        self._rules: list[dict[str, Any]] = []
         self._load_rules()
 
-    def _load_rules(self):
-        """Load compliance rules from a JSON file."""
-        import json
-        import os
-        try:
-            if os.path.exists(self.rules_path):
-                with open(self.rules_path, "r") as f:
-                    self._rules = json.load(f)
-                log.info(f"ComplianceGuardrailAgent: Loaded {len(self._rules)} rules.")
-            else:
-                log.error(f"ComplianceGuardrailAgent: Rules file not found at {self.rules_path}")
-                self._rules = []
-        except Exception as e:
-            log.error(f"ComplianceGuardrailAgent: Error loading rules: {e}")
-            self._rules = []
+    def _load_rules(self) -> None:
+        """Load and strictly validate compliance rules; never silently fall back to empty rules."""
+        if not self.rules_path.exists() or not self.rules_path.is_file():
+            raise ValueError(f"Compliance rules file not found: {self.rules_path}")
 
-    # ── Rule condition methods (pickling-safe named methods) ──────────────────
+        try:
+            rules = json.loads(self.rules_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ValueError(f"Malformed JSON in compliance rules {self.rules_path}: {exc}") from exc
+
+        if not isinstance(rules, list) or len(rules) == 0:
+            raise ValueError(f"Compliance rules file must contain a non-empty list: {self.rules_path}")
+
+        seen_ids: set[str] = set()
+        for idx, rule in enumerate(rules):
+            if not isinstance(rule, dict):
+                raise ValueError(f"Compliance rule at index {idx} must be an object")
+            for field in _REQUIRED_RULE_FIELDS:
+                val = rule.get(field)
+                if not isinstance(val, str) or not val.strip():
+                    raise ValueError(f"Compliance rule at index {idx} missing/empty field '{field}'")
+            rid = rule["rule_id"]
+            if rid in seen_ids:
+                raise ValueError(f"Duplicate compliance rule_id: {rid}")
+            seen_ids.add(rid)
+
+            if rule["status"] not in _ALLOWED_STATUSES:
+                raise ValueError(f"Invalid status '{rule['status']}' in rule {rid}")
+            method_name = rule["method_name"]
+            if not method_name.startswith("_r") or not callable(getattr(self, method_name, None)):
+                raise ValueError(f"Unknown rule evaluation method '{method_name}' in rule {rid}")
+
+        self._rules = rules
+        log.info(f"ComplianceGuardrailAgent: Loaded and validated {len(self._rules)} rules.")
+
+    # ── Rule condition methods ──────────────────────────────────────────────
 
     def _r001(self, risk: float, structures: list) -> bool:
         return any(
@@ -69,78 +96,96 @@ class ComplianceGuardrailAgent:
     def _r007(self, risk: float, structures: list) -> bool:
         return risk < 0.20
 
-    # ── Evaluation ────────────────────────────────────────────────────────────
+    # ── Evaluation ──────────────────────────────────────────────────────────
 
-    def evaluate(self, risk_result: dict) -> dict:
-        """
-        Evaluate a surgical action against all compliance rules.
+    @staticmethod
+    def _fail_closed_result(reason: str, rules_checked: int = 0) -> dict[str, Any]:
+        rule = {
+            "rule_id": "CR-FAIL-CLOSED",
+            "rule_name": "Safety Policy Failure",
+            "status": "BLOCKED",
+            "severity": "CRITICAL",
+            "message": reason,
+            "guideline": "Fail-closed safety invariant",
+        }
+        return {
+            "compliance_status": "BLOCKED",
+            "can_proceed": False,
+            "triggered_rules": [rule],
+            "primary_rule": rule,
+            "total_rules_checked": rules_checked,
+            "agent": "ComplianceGuardrailAgent",
+        }
 
-        Returns:
-            compliance_status : BLOCKED | FLAGGED | ADVISORY | APPROVED
-            can_proceed       : bool
-            triggered_rules   : list[dict]
-            primary_rule      : dict | None
-            total_rules_checked : int
-        """
-        risk_score = risk_result.get("risk_score", 0.0)
+    def evaluate(self, risk_result: dict) -> dict[str, Any]:
+        """Evaluate surgical action against validated compliance rules (fail-closed on errors)."""
+        if not self._rules:
+            return self._fail_closed_result("No validated compliance rules loaded.")
+
+        if not isinstance(risk_result, dict) or "risk_score" not in risk_result:
+            return self._fail_closed_result("Missing risk_score in risk_result.", len(self._rules))
+
+        raw_risk = risk_result["risk_score"]
+        if isinstance(raw_risk, bool) or not isinstance(raw_risk, (int, float)) or not math.isfinite(float(raw_risk)):
+            return self._fail_closed_result("Non-finite risk_score rejected.", len(self._rules))
+        risk_score = float(raw_risk)
+        if risk_score < 0.0 or risk_score > 1.0:
+            return self._fail_closed_result("Out-of-range risk_score rejected.", len(self._rules))
+
         structures = risk_result.get("affected_structures", [])
+        if not isinstance(structures, list):
+            return self._fail_closed_result("Invalid affected_structures list.", len(self._rules))
 
-        triggered: list[dict] = []
+        triggered: list[dict[str, Any]] = []
 
         for rule in self._rules:
             rule_id = rule["rule_id"]
-            name = rule["name"]
             method = rule["method_name"]
             status = rule["status"]
-            
             try:
                 condition_fn = getattr(self, method)
                 if condition_fn(risk_score, structures):
                     triggered.append({
-                        "rule_id":   rule_id,
-                        "rule_name": name,
-                        "status":    status,
-                        "severity":  rule["severity"],
-                        "message":   rule["message"],
+                        "rule_id": rule_id,
+                        "rule_name": rule["name"],
+                        "status": status,
+                        "severity": rule["severity"],
+                        "message": rule["message"],
                         "guideline": rule["guideline"],
                     })
-                    # BLOCKED rules stop evaluation immediately
                     if status == "BLOCKED":
                         log.warning(
                             "Compliance BLOCKED",
                             extra={
-                                "rule_id":    rule_id,
+                                "rule_id": rule_id,
                                 "risk_score": risk_score,
                                 "structures": len(structures),
                             },
                         )
                         break
             except Exception as exc:
-                # Log rule evaluation errors but don't crash the pipeline
                 log.error(
-                    "Rule evaluation error",
+                    "Rule evaluation error — failing closed",
                     extra={"rule_id": rule_id, "error": str(exc)},
+                )
+                return self._fail_closed_result(
+                    f"Rule {rule_id} evaluation error: {exc}", len(self._rules)
                 )
 
         if not triggered:
-            triggered.append({
-                "rule_id":   "CR-DEFAULT",
-                "rule_name": "Default Safe",
-                "status":    "APPROVED",
-                "severity":  "LOW",
-                "message":   "No compliance rules triggered.",
-                "guideline": "Standard protocol",
-            })
+            return self._fail_closed_result(
+                "No compliance rule matched; failing closed.", len(self._rules)
+            )
 
-        # Overall status = worst match
         priority = {"BLOCKED": 0, "FLAGGED": 1, "ADVISORY": 2, "APPROVED": 3}
-        overall = min(triggered, key=lambda r: priority.get(r["status"], 99))["status"]
+        triggered.sort(key=lambda r: priority.get(r["status"], 99))
+        overall = triggered[0]["status"]
 
         return {
-            "compliance_status":  overall,
-            "can_proceed":        overall != "BLOCKED",
-            "triggered_rules":    triggered,
-            "primary_rule":       triggered[0] if triggered else None,
+            "compliance_status": overall,
+            "can_proceed": overall != "BLOCKED",
+            "triggered_rules": triggered,
+            "primary_rule": triggered[0],
             "total_rules_checked": len(self._rules),
-            "agent":              "ComplianceGuardrailAgent",
+            "agent": "ComplianceGuardrailAgent",
         }

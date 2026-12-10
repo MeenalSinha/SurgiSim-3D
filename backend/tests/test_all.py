@@ -2,6 +2,7 @@
 SurgiSim-3D Backend Test Suite
 Run: cd backend && python -m pytest tests/ -v
 """
+import asyncio
 import math
 import sys
 import pytest
@@ -68,8 +69,8 @@ def fresh_orchestrator():
 def loaded_orchestrator(demo_patient_raw):
     state = SimulationState()
     orc = AgentOrchestrator(state)
-    profile = orc.run_input_agent(demo_patient_raw)
-    orc.run_anatomy_agent(profile)
+    profile = asyncio.run(orc.run_input_agent(demo_patient_raw))
+    asyncio.run(orc.run_anatomy_agent(profile))
     return orc, state
 
 
@@ -364,37 +365,37 @@ class TestAuditAgent:
 class TestOrchestrator:
     def test_full_pipeline_safe_action(self, loaded_orchestrator):
         orc, state = loaded_orchestrator
-        r = orc.run_full_pipeline({"x": -5.0, "y": -5.0, "z": -5.0, "type": "incision"}, "TEST-001")
+        r = asyncio.run(orc.run_full_pipeline({"x": -5.0, "y": -5.0, "z": -5.0, "type": "incision"}, "TEST-001"))
         assert r["compliance_status"] in {"APPROVED", "ADVISORY"}
         assert "explanation" in r
         assert "audit_entry" in r
 
     def test_full_pipeline_blocked_action(self, loaded_orchestrator):
         orc, state = loaded_orchestrator
-        r = orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001")
+        r = asyncio.run(orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001"))
         assert r["compliance_status"] == "BLOCKED"
         assert r["can_proceed"] is False
 
     def test_action_counter_increments(self, loaded_orchestrator):
         orc, state = loaded_orchestrator
         for i in range(3):
-            orc.run_full_pipeline({"x": -5.0, "y": -5.0, "z": -5.0, "type": "incision"}, "TEST-001")
+            asyncio.run(orc.run_full_pipeline({"x": -5.0, "y": -5.0, "z": -5.0, "type": "incision"}, "TEST-001"))
         assert state.action_counter == 3
 
     def test_audit_log_populated(self, loaded_orchestrator):
         orc, state = loaded_orchestrator
-        orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001")
+        asyncio.run(orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001"))
         structured = [e for e in state.audit_log if "compliance_decision" in e]
         assert len(structured) == 1
 
     def test_auto_init_when_no_patient(self, fresh_orchestrator):
         orc, state = fresh_orchestrator
-        r = orc.run_full_pipeline({"x": -5.0, "y": -5.0, "z": -5.0, "type": "incision"}, "DEMO-001")
+        r = asyncio.run(orc.run_full_pipeline({"x": -5.0, "y": -5.0, "z": -5.0, "type": "incision"}, "DEMO-001"))
         assert "compliance_status" in r
 
     def test_reset_clears_state(self, loaded_orchestrator, demo_patient_raw):
         orc, state = loaded_orchestrator
-        orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001")
+        asyncio.run(orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001"))
         assert state.action_counter > 0
         state.reset()
         assert state.action_counter == 0
@@ -403,7 +404,7 @@ class TestOrchestrator:
 
     def test_report_structure(self, loaded_orchestrator):
         orc, state = loaded_orchestrator
-        orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001")
+        asyncio.run(orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001"))
         report = orc.generate_report()
         assert "total_actions" in report
         assert "compliance_violations" in report
@@ -413,7 +414,7 @@ class TestOrchestrator:
 
     def test_high_risk_count_tracked(self, loaded_orchestrator):
         orc, state = loaded_orchestrator
-        orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001")
+        asyncio.run(orc.run_full_pipeline({"x": 0.1, "y": 0.2, "z": 0.0, "type": "incision"}, "TEST-001"))
         assert state.high_risk_count >= 1
 
 
