@@ -47,6 +47,30 @@ void surgisim_safety_engine_set_fault_inhibit(surgisim_safety_engine_t *eng, boo
     }
 }
 
+void surgisim_safety_engine_configure_monitor(
+    surgisim_safety_engine_t *eng,
+    bool supervision_required,
+    uint64_t monitor_timeout_ns
+) {
+    if (eng != NULL) {
+        eng->monitor_supervision_required = supervision_required;
+        eng->monitor_timeout_ns = monitor_timeout_ns;
+        eng->monitor_healthy = false;
+        eng->last_monitor_contact_ns = 0ULL;
+    }
+}
+
+void surgisim_safety_engine_update_monitor_heartbeat(
+    surgisim_safety_engine_t *eng,
+    bool healthy,
+    uint64_t now_ns
+) {
+    if (eng != NULL) {
+        eng->monitor_healthy = healthy;
+        eng->last_monitor_contact_ns = now_ns;
+    }
+}
+
 surgisim_status_t surgisim_geometry_evaluate(
     const surgisim_policy_organ_t *organ,
     double x, double y, double z,
@@ -149,6 +173,18 @@ surgisim_status_t surgisim_safety_engine_evaluate(
         out_decision->outcome = SURGISIM_DECISION_BLOCK;
         snprintf(out_decision->primary_reason_code, sizeof(out_decision->primary_reason_code), "%s", "CLOCK_FAILURE");
         return SURGISIM_ERR_IO;
+    }
+
+    /* Fail closed if mandatory monitor supervision is unavailable or timed out */
+    if (eng->monitor_supervision_required) {
+        if (!eng->monitor_healthy || eng->last_monitor_contact_ns == 0ULL ||
+            (eng->monitor_timeout_ns > 0ULL && t_start >= eng->last_monitor_contact_ns &&
+             (t_start - eng->last_monitor_contact_ns) > eng->monitor_timeout_ns)) {
+            out_decision->outcome = SURGISIM_DECISION_BLOCK;
+            snprintf(out_decision->primary_reason_code, sizeof(out_decision->primary_reason_code), "%s", "MONITOR_UNAVAILABLE_FAIL_CLOSED");
+            out_decision->deadline_met = true;
+            return SURGISIM_OK;
+        }
     }
 
     /* Validate proposal fields, finite numbers, policy version & SHA-256 parity */

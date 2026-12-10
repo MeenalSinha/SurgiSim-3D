@@ -2,8 +2,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "test_harness.h"
+#include "surgisim/common/time_util.h"
 #include "surgisim/crypto/sha256.h"
 #include "surgisim/config/policy_config.h"
+#include "surgisim/config/runtime_config.h"
 #include "surgisim/supervisor/safety_engine.h"
 #include "surgisim/rt/scheduler.h"
 #include "surgisim/monitor/watchdog.h"
@@ -96,6 +98,27 @@ static void test_safety_engine_and_deadlines(void) {
     surgisim_safety_engine_set_fault_inhibit(&eng, true);
     TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, 0ULL, &dec1) == SURGISIM_OK);
     TEST_ASSERT(dec1.outcome == SURGISIM_DECISION_BLOCK);
+    surgisim_safety_engine_set_fault_inhibit(&eng, false);
+
+    /* 8b. Monitor-supervision required: missing/stale monitor MUST BLOCK */
+    {
+        uint64_t now_ns = 0ULL;
+        surgisim_safety_engine_configure_monitor(&eng, true, 1000000000ULL);
+        TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, 0ULL, &dec1) == SURGISIM_OK);
+        TEST_ASSERT(dec1.outcome == SURGISIM_DECISION_BLOCK);
+        TEST_ASSERT(strcmp(dec1.primary_reason_code, "MONITOR_UNAVAILABLE_FAIL_CLOSED") == 0);
+
+        TEST_ASSERT(surgisim_monotonic_ns(&now_ns) == SURGISIM_OK);
+        surgisim_safety_engine_update_monitor_heartbeat(&eng, true, now_ns);
+        TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, 0ULL, &dec1) == SURGISIM_OK);
+        TEST_ASSERT(dec1.outcome == SURGISIM_DECISION_ALLOW);
+
+        /* Stale monitor timestamp (> 1s ago) -> BLOCK */
+        surgisim_safety_engine_update_monitor_heartbeat(&eng, true, (now_ns > 5000000000ULL) ? (now_ns - 5000000000ULL) : 1ULL);
+        TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, 0ULL, &dec1) == SURGISIM_OK);
+        TEST_ASSERT(dec1.outcome == SURGISIM_DECISION_BLOCK);
+        surgisim_safety_engine_configure_monitor(&eng, false, 0ULL);
+    }
 
     /* 9. Scheduler & Deadline tracker */
     TEST_ASSERT(surgisim_rt_apply_scheduling(20, &sched) == SURGISIM_ERR_NOT_READY);
@@ -173,11 +196,86 @@ static void test_telemetry_ring_and_hist(void) {
     TEST_ASSERT(hist.deadline_misses == 1ULL);
 }
 
+static void test_cross_phase_integration_a_to_h(void) {
+    surgisim_runtime_config_t cfg;
+    surgisim_policy_bundle_t policy;
+    surgisim_safety_engine_t eng;
+    surgisim_deadline_tracker_t dt;
+    surgisim_watchdog_t wd;
+    surgisim_event_ring_t ring;
+    surgisim_latency_hist_t hist;
+    surgisim_action_proposal_t prop;
+    surgisim_safety_decision_t dec;
+    surgisim_event_t evt;
+    uint64_t now_ns = 0ULL;
+    bool met = false;
+
+    /* Test A: Normal operation via centralized config + policy */
+    TEST_ASSERT(surgisim_runtime_config_load("qnx/config/qnx_runtime.example.json", &cfg) == SURGISIM_OK);
+    TEST_ASSERT(surgisim_policy_bundle_load(cfg.policy_bundle_path, &policy) == SURGISIM_OK);
+    TEST_ASSERT(surgisim_safety_engine_init(&eng, &policy, cfg.decision_deadline_ns) == SURGISIM_OK);
+    TEST_ASSERT(surgisim_deadline_tracker_init(&dt, cfg.decision_deadline_ns, cfg.consecutive_miss_threshold) == SURGISIM_OK);
+    TEST_ASSERT(surgisim_watchdog_init(&wd, cfg.missed_heartbeat_threshold, cfg.recovery_required_checks) == SURGISIM_OK);
+    TEST_ASSERT(surgisim_event_ring_init(&ring, cfg.event_ring_capacity) == SURGISIM_OK);
+    TEST_ASSERT(surgisim_hist_init(&hist, cfg.histogram_buckets_ns, cfg.histogram_bucket_count) == SURGISIM_OK);
+
+    TEST_ASSERT(surgisim_monotonic_ns(&now_ns) == SURGISIM_OK);
+    surgisim_safety_engine_configure_monitor(&eng, cfg.monitor_supervision_required,
+        (uint64_t)cfg.watchdog_interval_ms * (uint64_t)cfg.missed_heartbeat_threshold * 1000000ULL);
+    surgisim_safety_engine_update_monitor_heartbeat(&eng, true, now_ns);
+    TEST_ASSERT(surgisim_watchdog_record_heartbeat(&wd, "qnx_supervisor", 1ULL, now_ns) == SURGISIM_OK);
+
+    memset(&prop, 0, sizeof(prop));
+    snprintf(prop.request_id, sizeof(prop.request_id), "%s", "INT-001");
+    snprintf(prop.organ_id, sizeof(prop.organ_id), "%s", "liver");
+    snprintf(prop.action_type, sizeof(prop.action_type), "%s", "incision");
+    snprintf(prop.coordinate_frame, sizeof(prop.coordinate_frame), "%s", "organ_local_cartesian");
+    snprintf(prop.policy_version, sizeof(prop.policy_version), "%s", policy.policy_version);
+    snprintf(prop.policy_sha256, sizeof(prop.policy_sha256), "%s", policy.sha256_hex);
+    prop.x = -5.0; prop.y = -5.0; prop.z = -5.0; prop.patient_baseline_risk = 0.1;
+
+    TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, 0ULL, &dec) == SURGISIM_OK);
+    TEST_ASSERT(dec.outcome == SURGISIM_DECISION_ALLOW && dec.deadline_met);
+    TEST_ASSERT(surgisim_deadline_tracker_record(&dt, dec.eval_duration_ns, &met) == SURGISIM_OK && met);
+    TEST_ASSERT(surgisim_hist_record(&hist, dec.eval_duration_ns, met) == SURGISIM_OK);
+
+    memset(&evt, 0, sizeof(evt));
+    evt.event_type = SURGISIM_EVT_SAFETY_DECISION;
+    evt.severity = SURGISIM_SEV_INFO;
+    TEST_ASSERT(surgisim_event_ring_push(&ring, &evt) == SURGISIM_OK);
+
+    /* Test B: Unsafe action -> BLOCK + recorded */
+    prop.x = 0.1; prop.y = 0.2; prop.z = 0.0;
+    TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, 0ULL, &dec) == SURGISIM_OK);
+    TEST_ASSERT(dec.outcome == SURGISIM_DECISION_BLOCK);
+
+    /* Test D: Deadline violation -> BLOCK */
+    prop.x = -5.0; prop.y = -5.0; prop.z = -5.0;
+    TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, cfg.decision_deadline_ns + 1000ULL, &dec) == SURGISIM_OK);
+    TEST_ASSERT(dec.outcome == SURGISIM_DECISION_BLOCK && !dec.deadline_met);
+
+    /* Test E & H: Watchdog fault latch & controlled recovery */
+    for (uint32_t m = 0U; m < cfg.missed_heartbeat_threshold; m++) {
+        surgisim_watchdog_record_miss(&wd, "qnx_supervisor", "SIMULATED_MISS");
+    }
+    TEST_ASSERT(wd.state == SURGISIM_WD_FAULT_LATCHED);
+    surgisim_safety_engine_set_fault_inhibit(&eng, true);
+    TEST_ASSERT(surgisim_safety_engine_evaluate(&eng, &prop, 0ULL, &dec) == SURGISIM_OK);
+    TEST_ASSERT(dec.outcome == SURGISIM_DECISION_BLOCK);
+
+    TEST_ASSERT(surgisim_watchdog_begin_recovery(&wd) == SURGISIM_OK);
+    for (uint32_t r = 0U; r < cfg.recovery_required_checks; r++) {
+        TEST_ASSERT(surgisim_watchdog_complete_recovery_check(&wd, true) == SURGISIM_OK);
+    }
+    TEST_ASSERT(wd.state == SURGISIM_WD_HEALTHY);
+}
+
 int main(void) {
     test_sha256_nist_vectors();
     test_safety_engine_and_deadlines();
     test_watchdog_state_machine();
     test_telemetry_ring_and_hist();
-    printf("test_safety_and_telemetry: ALL TESTS PASSED (4 suites).\n");
+    test_cross_phase_integration_a_to_h();
+    printf("test_safety_and_telemetry: ALL TESTS PASSED (5 suites).\n");
     return 0;
 }

@@ -105,12 +105,43 @@ static void test_runtime_config_valid_and_invalid(void) {
         "  \"supervisor_priority\": 20,\n"
         "  \"monitor_priority\": 25,\n"
         "  \"decision_deadline_ns\": 5000000,\n"
-        "  \"watchdog_interval_ms\": 500\n"
+        "  \"consecutive_miss_threshold\": 3,\n"
+        "  \"watchdog_interval_ms\": 500,\n"
+        "  \"missed_heartbeat_threshold\": 3,\n"
+        "  \"recovery_required_checks\": 2,\n"
+        "  \"monitor_supervision_required\": true,\n"
+        "  \"event_ring_capacity\": 128,\n"
+        "  \"histogram_buckets_ns\": [100000, 500000, 1000000]\n"
         "}\n"
     );
     TEST_ASSERT(surgisim_runtime_config_load("test_cfg_valid.json", &cfg) == SURGISIM_OK);
     TEST_ASSERT(strcmp(cfg.environment, "test") == 0);
     TEST_ASSERT(cfg.max_message_bytes == 4096U);
+    TEST_ASSERT(cfg.consecutive_miss_threshold == 3U);
+    TEST_ASSERT(cfg.event_ring_capacity == 128U);
+    TEST_ASSERT(cfg.histogram_bucket_count == 3U);
+    TEST_ASSERT(cfg.monitor_supervision_required == true);
+
+    /* Verify actual qnx_runtime.example.json loads cleanly (P58-003) */
+    TEST_ASSERT(surgisim_runtime_config_load("qnx/config/qnx_runtime.example.json", &cfg) == SURGISIM_OK);
+    TEST_ASSERT(cfg.histogram_bucket_count == 5U);
+
+    /* Non-ascending histogram buckets must be rejected */
+    write_temp_file("test_cfg_badhist.json",
+        "{\n"
+        "  \"environment\": \"test\",\"target_arch\": \"x86_64\",\n"
+        "  \"supervisor_service_name\": \"s\",\"gateway_service_name\": \"g\",\"monitor_service_name\": \"m\",\n"
+        "  \"policy_bundle_path\": \"p.json\",\"log_level\": \"INFO\",\n"
+        "  \"max_message_bytes\": 4096,\"ipc_timeout_ms\": 200,\n"
+        "  \"gateway_priority\": 15,\"supervisor_priority\": 20,\"monitor_priority\": 25,\n"
+        "  \"decision_deadline_ns\": 5000000,\"consecutive_miss_threshold\": 3,\n"
+        "  \"watchdog_interval_ms\": 500,\"missed_heartbeat_threshold\": 3,\"recovery_required_checks\": 2,\n"
+        "  \"monitor_supervision_required\": true,\"event_ring_capacity\": 128,\n"
+        "  \"histogram_buckets_ns\": [500000, 100000]\n"
+        "}\n"
+    );
+    TEST_ASSERT(surgisim_runtime_config_load("test_cfg_badhist.json", &cfg) == SURGISIM_ERR_CONFIG_INVALID);
+    remove("test_cfg_badhist.json");
 
     /* Reject .. path traversal in policy_bundle_path */
     write_temp_file("test_cfg_trav.json",

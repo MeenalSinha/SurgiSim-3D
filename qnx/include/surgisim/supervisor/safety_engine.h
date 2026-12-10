@@ -51,6 +51,10 @@ typedef struct {
     uint64_t decision_deadline_ns;
     bool initialized;
     bool fault_inhibited;
+    bool monitor_supervision_required;
+    bool monitor_healthy;
+    uint64_t last_monitor_contact_ns;
+    uint64_t monitor_timeout_ns;
 } surgisim_safety_engine_t;
 
 surgisim_status_t surgisim_safety_engine_init(
@@ -60,6 +64,16 @@ surgisim_status_t surgisim_safety_engine_init(
 );
 
 void surgisim_safety_engine_set_fault_inhibit(surgisim_safety_engine_t *eng, bool inhibit);
+void surgisim_safety_engine_configure_monitor(
+    surgisim_safety_engine_t *eng,
+    bool supervision_required,
+    uint64_t monitor_timeout_ns
+);
+void surgisim_safety_engine_update_monitor_heartbeat(
+    surgisim_safety_engine_t *eng,
+    bool healthy,
+    uint64_t now_ns
+);
 
 surgisim_status_t surgisim_geometry_evaluate(
     const surgisim_policy_organ_t *organ,

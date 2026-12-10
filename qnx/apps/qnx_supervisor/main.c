@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
     surgisim_ipc_server_t srv;
     surgisim_status_t st;
     uint64_t start_ns = 0ULL;
-    const uint64_t default_buckets[5] = { 100000ULL, 500000ULL, 1000000ULL, 5000000ULL, 10000000ULL };
+    uint64_t monitor_timeout_ns;
 
     memset(&metrics, 0, sizeof(metrics));
     st = surgisim_runtime_config_resolve_path(argc, argv, cfg_path, sizeof(cfg_path));
@@ -71,12 +71,14 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
     }
     if (surgisim_safety_engine_init(&engine, &policy, cfg.decision_deadline_ns) != SURGISIM_OK ||
-        surgisim_deadline_tracker_init(&deadline_tracker, cfg.decision_deadline_ns, 3U) != SURGISIM_OK ||
-        surgisim_event_ring_init(&event_ring, SURGISIM_EVENT_RING_MAX) != SURGISIM_OK ||
-        surgisim_hist_init(&hist, default_buckets, 5U) != SURGISIM_OK) {
+        surgisim_deadline_tracker_init(&deadline_tracker, cfg.decision_deadline_ns, cfg.consecutive_miss_threshold) != SURGISIM_OK ||
+        surgisim_event_ring_init(&event_ring, cfg.event_ring_capacity) != SURGISIM_OK ||
+        surgisim_hist_init(&hist, cfg.histogram_buckets_ns, cfg.histogram_bucket_count) != SURGISIM_OK) {
         surgisim_log_event(SURGISIM_LOG_CRITICAL, "init", NULL, SURGISIM_ERR_INVALID_ARG, "Subsystem init failed");
         return EXIT_FAILURE;
     }
+    monitor_timeout_ns = (uint64_t)cfg.watchdog_interval_ms * (uint64_t)cfg.missed_heartbeat_threshold * 1000000ULL;
+    surgisim_safety_engine_configure_monitor(&engine, cfg.monitor_supervision_required, monitor_timeout_ns);
 
     st = surgisim_rt_apply_scheduling((int)cfg.supervisor_priority, &sched_status);
     if (st != SURGISIM_OK) {
@@ -126,6 +128,9 @@ int main(int argc, char **argv) {
             st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
         } else if (req.header.msg_type == SURGISIM_MSG_HEALTH_REQUEST) {
             uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_health_resp_t) - sizeof(surgisim_ipc_header_t));
+            if (strcmp(req.health_req.requester_name, "qnx_monitor") == 0) {
+                surgisim_safety_engine_update_monitor_heartbeat(&engine, true, now_ns);
+            }
             surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_HEALTH_RESPONSE, plen, req.header.sequence_num, req.header.correlation_id);
             snprintf(resp.health_resp.service_name, sizeof(resp.health_resp.service_name), "%s", cfg.supervisor_service_name);
             snprintf(resp.health_resp.policy_version, sizeof(resp.health_resp.policy_version), "%s", policy.policy_version);

@@ -1,20 +1,21 @@
 # Phases 5–8 Final Audit Report — SurgiSim-RT
 
-**Date:** 2026-12-10  
-**Scope:** Native Implementation, Configuration, Testing, and Documentation for Phases 5–8.
+**Date:** 2026-12-10 (Post-Repair Final Audit)  
+**Supporting Artifacts:**
+- [PHASE_5_TO_8_ISSUE_REGISTER.md](PHASE_5_TO_8_ISSUE_REGISTER.md)
+- [PHASE_5_TO_8_TEST_EVIDENCE.md](PHASE_5_TO_8_TEST_EVIDENCE.md)
+- [PHASE_5_TO_8_CONFIGURATION_AUDIT.md](PHASE_5_TO_8_CONFIGURATION_AUDIT.md)
 
 ---
 
-## 1. Native Implementation Audit
-- **Memory & Pointer Safety:** Zero dynamic heap allocation inside `safety_engine_evaluate()`, `surgisim_event_ring_push()`, `surgisim_hist_record()`, and `surgisim_watchdog_*()`. Fixed-width integer types and `_Static_assert` ABI checks in `ipc_messages.h`.
-- **Integer Overflow & Timing:** `CLOCK_MONOTONIC` on POSIX/QNX and quotient-remainder QPC on Windows (`time_util.c`); finite checks (`isfinite`) on all coordinates and baseline risk.
-- **Process Lifecycle & IPC:** Protocol v2 (`SURGISIM_IPC_PROTO_VERSION = 2`) extends `ipc_messages.h` cleanly; `qnx_supervisor` & `qnx_monitor` apply `SCHED_FIFO` and `timer_create(CLOCK_MONOTONIC, SIGEV_PULSE)` under `#ifdef __QNX__`.
+## 1. Summary of Repairs & Verification
+- **`P58-003` Resolved:** Removed all hardcoded thresholds, ring capacities, and histogram buckets from `qnx_supervisor/main.c` and `qnx_monitor/main.c`; added `surgisim_json_get_uint64_array()` & `surgisim_json_get_bool()` with strict validation in `runtime_config.c`.
+- **Monitor-Unavailable Fail-Closed (`P58-005`):** Added `monitor_supervision_required` + `monitor_timeout_ns` enforcement in `safety_engine_evaluate()` so missing/stale monitor supervision returns `BLOCK` (`MONITOR_UNAVAILABLE_FAIL_CLOSED`).
+- **Canonical SHA-256 (`P58-006`):** Sorted `organs[]`, `zones[]`, and `rules[]` before SHA-256 computation.
+- **Histogram Overflow Guard (`P58-007`):** Added saturating `sum_ns` addition in `telemetry.c`.
 
-## 2. Configuration Audit
-- Safety policies (`safety_policy.example.json`) are validated at startup (schema version, bounds, radii, non-`ALLOW` `unmatched_outcome`, canonical SHA-256).
-- **Open Config Item (`P58-003`):** Move `consecutive_miss_threshold` (`3U`) and histogram bucket boundaries from `qnx_supervisor/main.c` into `qnx_runtime.example.json` before Phase 9.
-
-## 3. Testing & Verification Summary
-- **Host Debug (`/Od /DDEBUG /W4 /WX`):** `test_foundation_dbg.exe` (5 suites) **PASS**, `test_safety_dbg.exe` (4 suites) **PASS** (0 warnings).
-- **Host Release (`/O2 /DNDEBUG /W4 /WX`):** `test_foundation_rel.exe` (5 suites) **PASS**, `test_protocol_rel.exe` (2 suites) **PASS**, `test_safety_rel.exe` (4 suites) **PASS**, `test_qnx_ipc_rel.exe` **SKIPPED** (exit `77`).
-- **QNX `qcc` Cross-Compilation & QEMU Execution:** **BLOCKED** (QNX SDP 8.0 & QEMU not installed).
+## 2. Completion Gates
+- **Phase 5 (Deterministic Safety Supervisor):** **BLOCKED** (Host unit & integration tests **PASS**; QNX `qcc`/QEMU **BLOCKED**).
+- **Phase 6 (Real-Time Scheduling):** **BLOCKED** (Host deadline/fail-closed tests **PASS**; QNX `SCHED_FIFO` & QEMU **BLOCKED**).
+- **Phase 7 (Watchdog):** **BLOCKED** (Host state machine & monitor-inhibit tests **PASS**; QNX `SIGEV_PULSE`/`SIGSTOP` QEMU **BLOCKED**).
+- **Phase 8 (Telemetry):** **BLOCKED** (Host ring buffer, histogram & v2 protocol tests **PASS**; QNX QEMU **BLOCKED**).

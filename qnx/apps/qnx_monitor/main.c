@@ -43,8 +43,8 @@ int main(int argc, char **argv) {
     }
     (void)surgisim_logger_init("qnx_monitor", cfg.log_level);
 
-    if (surgisim_watchdog_init(&wd, 3U, 2U) != SURGISIM_OK ||
-        surgisim_event_ring_init(&ring, SURGISIM_EVENT_RING_MAX) != SURGISIM_OK ||
+    if (surgisim_watchdog_init(&wd, cfg.missed_heartbeat_threshold, cfg.recovery_required_checks) != SURGISIM_OK ||
+        surgisim_event_ring_init(&ring, cfg.event_ring_capacity) != SURGISIM_OK ||
         surgisim_lifecycle_init(&lc, SURGISIM_PROC_MONITOR, "qnx_monitor") != SURGISIM_OK ||
         surgisim_lifecycle_install_signals(&lc) != SURGISIM_OK) {
         return EXIT_FAILURE;

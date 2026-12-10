@@ -390,3 +390,89 @@ surgisim_status_t surgisim_json_get_uint32(
     *out_val = (uint32_t)tmp;
     return SURGISIM_OK;
 }
+
+surgisim_status_t surgisim_json_get_bool(
+    const char *json,
+    const char *key,
+    bool *out_val
+) {
+    const char *v = NULL;
+    surgisim_status_t st;
+
+    if (json == NULL || key == NULL || out_val == NULL) {
+        return SURGISIM_ERR_INVALID_ARG;
+    }
+    st = find_top_level_key(json, key, &v);
+    if (st != SURGISIM_OK) {
+        return st;
+    }
+    if (strncmp(v, "true", 4) == 0) {
+        const char *after = skip_ws(v + 4);
+        if (*after == ',' || *after == '}') {
+            *out_val = true;
+            return SURGISIM_OK;
+        }
+    } else if (strncmp(v, "false", 5) == 0) {
+        const char *after = skip_ws(v + 5);
+        if (*after == ',' || *after == '}') {
+            *out_val = false;
+            return SURGISIM_OK;
+        }
+    }
+    return SURGISIM_ERR_CONFIG_INVALID;
+}
+
+surgisim_status_t surgisim_json_get_uint64_array(
+    const char *json,
+    const char *key,
+    uint64_t *out_arr,
+    uint32_t max_elems,
+    uint32_t *out_count
+) {
+    const char *v = NULL;
+    surgisim_status_t st;
+    uint32_t count = 0U;
+
+    if (json == NULL || key == NULL || out_arr == NULL || out_count == NULL || max_elems == 0U) {
+        return SURGISIM_ERR_INVALID_ARG;
+    }
+    st = find_top_level_key(json, key, &v);
+    if (st != SURGISIM_OK) {
+        return st;
+    }
+    if (*v != '[') {
+        return SURGISIM_ERR_CONFIG_INVALID;
+    }
+    v = skip_ws(v + 1);
+    if (*v == ']') {
+        *out_count = 0U;
+        return SURGISIM_OK;
+    }
+    for (;;) {
+        char *endptr = NULL;
+        unsigned long long parsed;
+        if (count >= max_elems) {
+            return SURGISIM_ERR_CONFIG_INVALID;
+        }
+        v = skip_ws(v);
+        if (*v == '-' || !isdigit((unsigned char)*v)) {
+            return SURGISIM_ERR_CONFIG_INVALID;
+        }
+        errno = 0;
+        parsed = strtoull(v, &endptr, 10);
+        if (errno == ERANGE || endptr == v || *endptr == '.' || *endptr == 'e' || *endptr == 'E') {
+            return SURGISIM_ERR_CONFIG_INVALID;
+        }
+        out_arr[count++] = (uint64_t)parsed;
+        v = skip_ws(endptr);
+        if (*v == ',') {
+            v++;
+            continue;
+        }
+        if (*v == ']') {
+            *out_count = count;
+            return SURGISIM_OK;
+        }
+        return SURGISIM_ERR_CONFIG_INVALID;
+    }
+}

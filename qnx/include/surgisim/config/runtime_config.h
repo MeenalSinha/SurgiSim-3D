@@ -1,16 +1,18 @@
 #ifndef SURGISIM_CONFIG_RUNTIME_CONFIG_H
 #define SURGISIM_CONFIG_RUNTIME_CONFIG_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "surgisim/logging/logger.h"
 #include "surgisim/status/status_codes.h"
+#include "surgisim/telemetry/telemetry.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define SURGISIM_MAX_PATH_LEN 256
-#define SURGISIM_MAX_NAME_LEN 64
+#define SURGISIM_MAX_PATH_LEN   256
+#define SURGISIM_MAX_NAME_LEN   64
 #define SURGISIM_ENV_CONFIG_PATH "SURGISIM_QNX_CONFIG"
 
 typedef struct {
@@ -27,7 +29,14 @@ typedef struct {
     uint32_t gateway_priority;
     uint32_t monitor_priority;
     uint64_t decision_deadline_ns;
+    uint32_t consecutive_miss_threshold;
     uint32_t watchdog_interval_ms;
+    uint32_t missed_heartbeat_threshold;
+    uint32_t recovery_required_checks;
+    bool monitor_supervision_required;
+    uint32_t event_ring_capacity;
+    uint32_t histogram_bucket_count;
+    uint64_t histogram_buckets_ns[SURGISIM_HIST_MAX_BUCKETS];
 } surgisim_runtime_config_t;
 
 /*

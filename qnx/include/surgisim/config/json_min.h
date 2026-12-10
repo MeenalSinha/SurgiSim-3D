@@ -39,6 +39,20 @@ surgisim_status_t surgisim_json_get_uint64(
     uint64_t *out_val
 );
 
+surgisim_status_t surgisim_json_get_bool(
+    const char *json,
+    const char *key,
+    bool *out_val
+);
+
+surgisim_status_t surgisim_json_get_uint64_array(
+    const char *json,
+    const char *key,
+    uint64_t *out_arr,
+    uint32_t max_elems,
+    uint32_t *out_count
+);
+
 #ifdef __cplusplus
 }
 #endif

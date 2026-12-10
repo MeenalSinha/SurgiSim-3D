@@ -4,7 +4,7 @@
   "supervisor_service_name": "surgisim/supervisor",
   "gateway_service_name": "surgisim/gateway",
   "monitor_service_name": "surgisim/monitor",
-  "policy_bundle_path": "qnx/config/safety_policy.example.json",
+  "policy_bundle_path": "safety_policy.example.json",
   "log_level": "INFO",
   "max_message_bytes": 4096,
   "ipc_timeout_ms": 250,
@@ -12,5 +12,11 @@
   "supervisor_priority": 20,
   "monitor_priority": 25,
   "decision_deadline_ns": 5000000,
-  "watchdog_interval_ms": 500
+  "consecutive_miss_threshold": 3,
+  "watchdog_interval_ms": 500,
+  "missed_heartbeat_threshold": 3,
+  "recovery_required_checks": 2,
+  "monitor_supervision_required": true,
+  "event_ring_capacity": 256,
+  "histogram_buckets_ns": [100000, 500000, 1000000, 5000000, 10000000]
 }

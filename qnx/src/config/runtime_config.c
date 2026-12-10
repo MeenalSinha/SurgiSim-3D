@@ -192,9 +192,45 @@ surgisim_status_t surgisim_runtime_config_load(
         return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
     }
 
+    if ((st = surgisim_json_get_uint32(buf, "consecutive_miss_threshold", &out_cfg->consecutive_miss_threshold)) != SURGISIM_OK ||
+        out_cfg->consecutive_miss_threshold == 0U) {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
     if ((st = surgisim_json_get_uint32(buf, "watchdog_interval_ms", &out_cfg->watchdog_interval_ms)) != SURGISIM_OK ||
         out_cfg->watchdog_interval_ms == 0U) {
         return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
+    if ((st = surgisim_json_get_uint32(buf, "missed_heartbeat_threshold", &out_cfg->missed_heartbeat_threshold)) != SURGISIM_OK ||
+        out_cfg->missed_heartbeat_threshold == 0U) {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
+    if ((st = surgisim_json_get_uint32(buf, "recovery_required_checks", &out_cfg->recovery_required_checks)) != SURGISIM_OK ||
+        out_cfg->recovery_required_checks == 0U) {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
+    if ((st = surgisim_json_get_bool(buf, "monitor_supervision_required", &out_cfg->monitor_supervision_required)) != SURGISIM_OK) {
+        return st;
+    }
+
+    if ((st = surgisim_json_get_uint32(buf, "event_ring_capacity", &out_cfg->event_ring_capacity)) != SURGISIM_OK ||
+        out_cfg->event_ring_capacity == 0U || out_cfg->event_ring_capacity > SURGISIM_EVENT_RING_MAX) {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+
+    if ((st = surgisim_json_get_uint64_array(buf, "histogram_buckets_ns", out_cfg->histogram_buckets_ns,
+            SURGISIM_HIST_MAX_BUCKETS, &out_cfg->histogram_bucket_count)) != SURGISIM_OK ||
+        out_cfg->histogram_bucket_count == 0U) {
+        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    }
+    for (uint32_t bi = 0U; bi < out_cfg->histogram_bucket_count; bi++) {
+        if (out_cfg->histogram_buckets_ns[bi] == 0ULL ||
+            (bi > 0U && out_cfg->histogram_buckets_ns[bi] <= out_cfg->histogram_buckets_ns[bi - 1U])) {
+            return SURGISIM_ERR_CONFIG_INVALID;
+        }
     }
 
     return SURGISIM_OK;

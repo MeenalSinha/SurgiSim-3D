@@ -119,7 +119,11 @@ surgisim_status_t surgisim_hist_record(
     hist->sample_count++;
     if (duration_ns < hist->min_ns) hist->min_ns = duration_ns;
     if (duration_ns > hist->max_ns) hist->max_ns = duration_ns;
-    hist->sum_ns += duration_ns;
+    if (UINT64_MAX - hist->sum_ns < duration_ns) {
+        hist->sum_ns = UINT64_MAX;
+    } else {
+        hist->sum_ns += duration_ns;
+    }
     if (!deadline_met) {
         hist->deadline_misses++;
     }

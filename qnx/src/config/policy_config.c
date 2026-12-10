@@ -333,6 +333,18 @@ static surgisim_status_t parse_rule_obj(const char **p, surgisim_policy_rule_t *
     return SURGISIM_OK;
 }
 
+static int cmp_zones_deterministic(const void *a, const void *b) {
+    const surgisim_policy_zone_t *za = (const surgisim_policy_zone_t *)a;
+    const surgisim_policy_zone_t *zb = (const surgisim_policy_zone_t *)b;
+    return strcmp(za->zone_id, zb->zone_id);
+}
+
+static int cmp_organs_deterministic(const void *a, const void *b) {
+    const surgisim_policy_organ_t *oa = (const surgisim_policy_organ_t *)a;
+    const surgisim_policy_organ_t *ob = (const surgisim_policy_organ_t *)b;
+    return strcmp(oa->organ_id, ob->organ_id);
+}
+
 static int cmp_rules_deterministic(const void *a, const void *b) {
     const surgisim_policy_rule_t *ra = (const surgisim_policy_rule_t *)a;
     const surgisim_policy_rule_t *rb = (const surgisim_policy_rule_t *)b;
@@ -499,7 +511,12 @@ surgisim_status_t surgisim_policy_bundle_load(
     }
     out_bundle->major_version = (uint32_t)major;
 
-    /* Sort rules deterministically: priority ASC, rule_id ASC */
+    /* Sort organs, zones, and rules deterministically for canonical SHA-256 */
+    for (uint32_t oi = 0U; oi < out_bundle->organ_count; oi++) {
+        qsort(out_bundle->organs[oi].zones, out_bundle->organs[oi].zone_count,
+              sizeof(surgisim_policy_zone_t), cmp_zones_deterministic);
+    }
+    qsort(out_bundle->organs, out_bundle->organ_count, sizeof(surgisim_policy_organ_t), cmp_organs_deterministic);
     qsort(out_bundle->rules, out_bundle->rule_count, sizeof(surgisim_policy_rule_t), cmp_rules_deterministic);
     return compute_canonical_sha256(out_bundle);
 }
