@@ -2,13 +2,24 @@
 set -euo pipefail
 
 PID_FILE="${QNX_QEMU_PID_FILE:-}"
-if [[ -n "$PID_FILE" && -f "$PID_FILE" ]]; then
-    pid="$(cat "$PID_FILE")"
-    if kill -0 "$pid" 2>/dev/null; then
-        echo "Stopping QEMU process PID $pid..."
-        kill -TERM "$pid"
-        exit 0
-    fi
+if [[ -z "$PID_FILE" ]]; then
+    echo "ERROR: QNX_QEMU_PID_FILE is not set. Cannot verify or stop QEMU process." >&2
+    exit 1
 fi
 
-echo "No PID file configured or running; if QEMU was launched interactively via mkqnximage --run, shut down cleanly from the QNX shell ('shutdown')."
+if [[ ! -f "$PID_FILE" ]]; then
+    echo "ERROR: PID file not found: $PID_FILE (QEMU not tracked or already stopped)." >&2
+    exit 1
+fi
+
+pid="$(cat "$PID_FILE")"
+if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
+    echo "ERROR: No running QEMU process for PID '$pid'." >&2
+    rm -f "$PID_FILE"
+    exit 1
+fi
+
+echo "Stopping QEMU process PID $pid..."
+kill -TERM "$pid"
+rm -f "$PID_FILE"
+echo "QEMU process $pid signaled to stop."

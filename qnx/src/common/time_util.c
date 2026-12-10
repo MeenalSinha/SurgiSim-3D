@@ -14,15 +14,20 @@ surgisim_status_t surgisim_monotonic_ns(uint64_t *out_ns) {
 #ifdef _WIN32
     static LARGE_INTEGER freq = {0};
     LARGE_INTEGER counter;
+    uint64_t q, f, sec, rem;
     if (freq.QuadPart == 0) {
         if (!QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0) {
             return SURGISIM_ERR_IO;
         }
     }
-    if (!QueryPerformanceCounter(&counter)) {
+    if (!QueryPerformanceCounter(&counter) || counter.QuadPart < 0) {
         return SURGISIM_ERR_IO;
     }
-    *out_ns = (uint64_t)((counter.QuadPart * 1000000000ULL) / (uint64_t)freq.QuadPart);
+    q = (uint64_t)counter.QuadPart;
+    f = (uint64_t)freq.QuadPart;
+    sec = q / f;
+    rem = q % f;
+    *out_ns = (sec * 1000000000ULL) + ((rem * 1000000000ULL) / f);
     return SURGISIM_OK;
 #else
     struct timespec ts;

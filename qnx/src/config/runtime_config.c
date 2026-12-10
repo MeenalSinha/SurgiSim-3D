@@ -13,20 +13,27 @@ surgisim_status_t surgisim_runtime_config_resolve_path(
     uint32_t out_size
 ) {
     int i;
+    int seen_config = 0;
     const char *env_path;
 
     if (out_path == NULL || out_size == 0U) {
         return SURGISIM_ERR_INVALID_ARG;
     }
+    out_path[0] = '\0';
 
-    for (i = 1; i + 1 < argc; i++) {
+    for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--config") == 0) {
-            if (argv[i + 1][0] == '\0' || strlen(argv[i + 1]) >= out_size) {
+            if (seen_config || i + 1 >= argc || argv[i + 1][0] == '\0' ||
+                strlen(argv[i + 1]) >= out_size) {
                 return SURGISIM_ERR_CONFIG_INVALID;
             }
             snprintf(out_path, out_size, "%s", argv[i + 1]);
-            return SURGISIM_OK;
+            seen_config = 1;
+            i++;
         }
+    }
+    if (seen_config) {
+        return SURGISIM_OK;
     }
 
     env_path = getenv(SURGISIM_ENV_CONFIG_PATH);
@@ -48,11 +55,64 @@ static bool is_valid_env(const char *env) {
            strcmp(env, "test") == 0;
 }
 
+static bool is_relative_path(const char *p) {
+    if (p[0] == '/' || p[0] == '\\') {
+        return false;
+    }
+    if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':') {
+        return false;
+    }
+    return true;
+}
+
+static surgisim_status_t resolve_policy_path(
+    const char *cfg_path,
+    const char *raw_policy,
+    char *out_policy,
+    uint32_t out_size
+) {
+    const char *last_fwd;
+    const char *last_back;
+    const char *sep;
+    size_t dir_len;
+    int n;
+
+    if (raw_policy[0] == '\0' || strstr(raw_policy, "..") != NULL) {
+        return SURGISIM_ERR_CONFIG_INVALID;
+    }
+    if (!is_relative_path(raw_policy)) {
+        if (strlen(raw_policy) >= out_size) {
+            return SURGISIM_ERR_CONFIG_INVALID;
+        }
+        snprintf(out_policy, out_size, "%s", raw_policy);
+        return SURGISIM_OK;
+    }
+
+    last_fwd = strrchr(cfg_path, '/');
+    last_back = strrchr(cfg_path, '\\');
+    sep = (last_fwd > last_back) ? last_fwd : last_back;
+    if (sep == NULL) {
+        if (strlen(raw_policy) >= out_size) {
+            return SURGISIM_ERR_CONFIG_INVALID;
+        }
+        snprintf(out_policy, out_size, "%s", raw_policy);
+        return SURGISIM_OK;
+    }
+
+    dir_len = (size_t)(sep - cfg_path + 1);
+    n = snprintf(out_policy, out_size, "%.*s%s", (int)dir_len, cfg_path, raw_policy);
+    if (n < 0 || (uint32_t)n >= out_size) {
+        return SURGISIM_ERR_CONFIG_INVALID;
+    }
+    return SURGISIM_OK;
+}
+
 surgisim_status_t surgisim_runtime_config_load(
     const char *path,
     surgisim_runtime_config_t *out_cfg
 ) {
     char buf[SURGISIM_MAX_CFG_FILE_BYTES];
+    char raw_policy[SURGISIM_MAX_PATH_LEN];
     char log_lvl_str[32];
     surgisim_status_t st;
 
@@ -91,9 +151,11 @@ surgisim_status_t surgisim_runtime_config_load(
         return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
     }
 
-    if ((st = surgisim_json_get_string(buf, "policy_bundle_path", out_cfg->policy_bundle_path, sizeof(out_cfg->policy_bundle_path))) != SURGISIM_OK ||
-        out_cfg->policy_bundle_path[0] == '\0') {
-        return (st != SURGISIM_OK) ? st : SURGISIM_ERR_CONFIG_INVALID;
+    if ((st = surgisim_json_get_string(buf, "policy_bundle_path", raw_policy, sizeof(raw_policy))) != SURGISIM_OK) {
+        return st;
+    }
+    if ((st = resolve_policy_path(path, raw_policy, out_cfg->policy_bundle_path, sizeof(out_cfg->policy_bundle_path))) != SURGISIM_OK) {
+        return st;
     }
 
     if ((st = surgisim_json_get_string(buf, "log_level", log_lvl_str, sizeof(log_lvl_str))) != SURGISIM_OK) {

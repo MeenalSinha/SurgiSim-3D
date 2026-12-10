@@ -1,0 +1,22 @@
+# CMake Toolchain File for QNX SDP 8.0 (x86_64)
+# Usage: cmake -S qnx -B qnx/build-qnx -DCMAKE_TOOLCHAIN_FILE=qnx/toolchains/qnx_x86_64.cmake
+
+if(NOT DEFINED ENV{QNX_HOST} OR NOT DEFINED ENV{QNX_TARGET})
+    message(FATAL_ERROR "QNX_HOST and QNX_TARGET environment variables must be set. Source qnxsdp-env.sh first.")
+endif()
+
+set(CMAKE_SYSTEM_NAME QNX)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+
+set(QNX_HOST "$ENV{QNX_HOST}")
+set(QNX_TARGET "$ENV{QNX_TARGET}")
+
+set(CMAKE_C_COMPILER qcc)
+set(CMAKE_C_COMPILER_TARGET gcc_ntox86_64)
+set(CMAKE_CXX_COMPILER q++)
+set(CMAKE_CXX_COMPILER_TARGET gcc_ntox86_64_cxx)
+
+set(CMAKE_FIND_ROOT_PATH "${QNX_TARGET}")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)

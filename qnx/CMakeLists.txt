@@ -12,6 +12,7 @@ else()
 endif()
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
 set(SURGISIM_COMMON_SRCS
     src/status/status_codes.c
@@ -35,10 +36,15 @@ add_executable(test_protocol tests/unit/test_protocol.c)
 target_link_libraries(test_protocol surgisim_common)
 add_test(NAME test_protocol COMMAND test_protocol)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
-    add_library(surgisim_ipc STATIC src/ipc/qnx_ipc.c)
-    target_link_libraries(surgisim_ipc surgisim_common)
+add_library(surgisim_ipc STATIC src/ipc/qnx_ipc.c)
+target_link_libraries(surgisim_ipc surgisim_common)
 
+add_executable(test_qnx_ipc tests/ipc/test_qnx_ipc.c)
+target_link_libraries(test_qnx_ipc surgisim_ipc surgisim_common)
+add_test(NAME test_qnx_ipc COMMAND test_qnx_ipc)
+set_tests_properties(test_qnx_ipc PROPERTIES SKIP_RETURN_CODE 77)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
     add_executable(qnx_supervisor apps/qnx_supervisor/main.c)
     target_link_libraries(qnx_supervisor surgisim_ipc surgisim_common)
 
@@ -47,7 +53,4 @@ if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
 
     add_executable(qnx_monitor apps/qnx_monitor/main.c)
     target_link_libraries(qnx_monitor surgisim_ipc surgisim_common)
-
-    add_executable(test_qnx_ipc tests/ipc/test_qnx_ipc.c)
-    target_link_libraries(test_qnx_ipc surgisim_ipc surgisim_common)
 endif()

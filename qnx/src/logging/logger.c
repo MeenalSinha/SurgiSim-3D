@@ -17,6 +17,32 @@ static const char *level_to_str(surgisim_log_level_t lvl) {
     }
 }
 
+static void json_escape_str(const char *src, char *dst, size_t dst_size) {
+    size_t i = 0U;
+    if (dst_size == 0U) {
+        return;
+    }
+    while (*src != '\0' && i + 2U < dst_size) {
+        unsigned char c = (unsigned char)*src++;
+        if (c == '"' || c == '\\') {
+            dst[i++] = '\\';
+            dst[i++] = (char)c;
+        } else if (c == '\n') {
+            dst[i++] = '\\';
+            dst[i++] = 'n';
+        } else if (c == '\r') {
+            dst[i++] = '\\';
+            dst[i++] = 'r';
+        } else if (c == '\t') {
+            dst[i++] = '\\';
+            dst[i++] = 't';
+        } else if (c >= 0x20U) {
+            dst[i++] = (char)c;
+        }
+    }
+    dst[i] = '\0';
+}
+
 surgisim_status_t surgisim_logger_init(const char *process_name, surgisim_log_level_t min_level) {
     if (process_name == NULL || process_name[0] == '\0') {
         return SURGISIM_ERR_INVALID_ARG;
@@ -61,6 +87,8 @@ void surgisim_log_event(
     const char *message
 ) {
     char ts[32] = "1970-01-01T00:00:00Z";
+    char esc_corr[128];
+    char esc_msg[512];
     const char *cat = (category != NULL) ? category : "general";
     const char *corr = (correlation_id != NULL && correlation_id[0] != '\0') ? correlation_id : "-";
     const char *msg = (message != NULL) ? message : "";
@@ -69,12 +97,14 @@ void surgisim_log_event(
         return;
     }
     (void)surgisim_utc_iso8601(ts, sizeof(ts));
+    json_escape_str(corr, esc_corr, sizeof(esc_corr));
+    json_escape_str(msg, esc_msg, sizeof(esc_msg));
 
     fprintf(
         stderr,
         "{\"ts\":\"%s\",\"level\":\"%s\",\"process\":\"%s\",\"category\":\"%s\","
         "\"correlation_id\":\"%s\",\"code\":\"%s\",\"msg\":\"%s\"}\n",
-        ts, level_to_str(level), g_proc_name, cat, corr, surgisim_status_str(code), msg
+        ts, level_to_str(level), g_proc_name, cat, esc_corr, surgisim_status_str(code), esc_msg
     );
     fflush(stderr);
 }

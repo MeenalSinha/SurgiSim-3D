@@ -1,25 +1,22 @@
 # Final Audit Report — Phases 2 to 4 (SurgiSim-RT)
 
 **Date:** 2026-12-10  
-**Scope:** Repository, Configuration, Native C11 Code, Documentation, and Regression Checks after Phases 2–4.
+**Updated:** Post-Debugging & Verification Audit  
+**Supporting Artifacts:**
+- [PHASE_2_TO_4_DEBUGGING_REPORT.md](PHASE_2_TO_4_DEBUGGING_REPORT.md)
+- [PHASE_2_TO_4_ISSUE_REGISTER.md](PHASE_2_TO_4_ISSUE_REGISTER.md)
+- [PHASE_2_TO_4_TEST_EVIDENCE.md](PHASE_2_TO_4_TEST_EVIDENCE.md)
+- [PHASE_2_TO_4_CONFIGURATION_REAUDIT.md](PHASE_2_TO_4_CONFIGURATION_REAUDIT.md)
 
 ---
 
-## 1. Repository & Hygiene Audit
-- **No duplicate directories or stray binaries:** All build outputs were placed in the external scratch directory (`scratch/qnx_host_bin`); `git status` contains zero compiled binaries, `.exe`, `.o`, or proprietary QNX SDK files.
-- **No secrets in repository:** Verified zero passwords, JWT secrets, HMAC keys, or QNX license credentials in `qnx/` or `docs/`.
-- **Scope control:** Phase 5 (ALLOW/FLAG/BLOCK engine), Phase 6 (`SCHED_FIFO`/deadlines), Phase 7 (watchdog fault-latching), Phase 8 (metrics), and Phase 9 (FastAPI TCP bridge) were **not** prematurely implemented.
+## 1. Repository, Configuration & Native Code Audit
+- **Clean Workspace:** Zero compiled binaries, temporary artifacts, secrets, or proprietary QNX SDK files in Git.
+- **Configuration:** All operational settings externalized (`--config` / `SURGISIM_QNX_CONFIG`), strict JSON validation (rejecting duplicate keys, NULs, trailing garbage, and `..` traversal), and predictable config-relative policy path resolution.
+- **Build & Test Integrity:** Fixed `CC ?= qcc` GNU Make override bug (`origin(CC) == default`), added QNX CMake toolchain (`qnx/toolchains/qnx_x86_64.cmake`), replaced `<assert.h>` with always-active `TEST_ASSERT` (verified under `/O2 /DNDEBUG`), and updated `test_qnx_ipc` to return `77` (`SKIPPED`) on non-QNX hosts.
+- **Native Code & Security:** Fixed `sigaction()` without `SA_RESTART`, QPC `uint64_t` overflow, JSON log escaping, `_IO_CONNECT` length guard, `_PULSE_CODE_DISCONNECT` `ConnectDetach`, `MsgReply` return checking, and `_Static_assert` ABI checks. Tracked `SHUTDOWN_REQUEST` IPC auth for Phase 12.
 
-## 2. Configuration Audit
-- All QNX runtime settings are loaded externally via `--config <path>` or `SURGISIM_QNX_CONFIG` (`runtime_config.c`).
-- Missing or invalid configuration or policy files fail explicitly (`SURGISIM_ERR_CONFIG_MISSING`, `SURGISIM_ERR_POLICY_MISSING`, `SURGISIM_ERR_CONFIG_INVALID`).
-- Example fixtures (`qnx_runtime.example.json`, `safety_policy.example.json`) are clearly separated as examples.
-
-## 3. Native Code & Verification Audit
-- **Memory & Safety:** Fixed-width integer types in `ipc_messages.h`, bounded `snprintf` / `fread`, zero dynamic heap allocation in config/protocol/IPC paths, and strict `/W4 /WX` (zero warnings) compilation on MSVC `19.50`.
-- **Host Unit Tests:** `test_foundation.exe` (4 suites) and `test_protocol.exe` (2 suites) both **PASSED**.
-- **QNX Target Compilation & QEMU Execution:** **BLOCKED** (QNX SDP 8.0 and QEMU x86_64 are not installed on this host).
-
-## 4. Regression & Documentation Audit
-- No production Python (`backend/`) or React (`frontend/`) files were altered during Phases 2–4; baseline frontend `vite build` (`dist/` built) and backend `pytest` (`36 passed, 10 failed, 36 skipped`) remain intact.
-- Documentation accurately distinguishes **Implemented / Host Unit Tested** from **BLOCKED (QNX SDP 8.0 / QEMU)**.
+## 2. Verification Summary
+- **Host Debug & Release C11 Tests (`/W4 /WX`):** `test_foundation` (5 suites) **PASS**, `test_protocol` (2 suites) **PASS**, `test_qnx_ipc` **SKIPPED** (exit `77`, `SURGISIM_ERR_NOT_READY` verified).
+- **QNX `qcc` Compilation & QEMU Multi-Process IPC Execution:** **BLOCKED** (QNX SDP 8.0 & QEMU not installed).
+- **Cross-Phase Regressions:** Backend `pytest` (`36 passed, 10 failed, 36 skipped`) and Frontend `vite build` (`9.72s`) unchanged.

@@ -54,17 +54,28 @@ surgisim_status_t surgisim_ipc_server_receive(
             return SURGISIM_ERR_IPC_RECEIVE;
         }
         if (rcvid == 0) {
-            /* Kernel pulse (_PULSE_CODE_DISCONNECT, _PULSE_CODE_UNBLOCK, etc.) */
+            const struct _pulse *pulse = (const struct _pulse *)out_env;
+            if (pulse->code == _PULSE_CODE_DISCONNECT) {
+                ConnectDetach(pulse->scoid);
+            }
+            /* Ignore _PULSE_CODE_UNBLOCK and continue receive loop */
             continue;
         }
-        /* Handle name_open() _IO_CONNECT handshake */
+        /* Handle name_open() _IO_CONNECT handshake with length check */
         if (out_env->header.magic != SURGISIM_IPC_MAGIC) {
-            struct _io_connect *io_msg = (struct _io_connect *)out_env;
-            if (io_msg->type == _IO_CONNECT) {
-                MsgReply(rcvid, EOK, NULL, 0);
-                continue;
+            if (info.msglen >= (int)sizeof(struct _io_connect)) {
+                const struct _io_connect *io_msg = (const struct _io_connect *)out_env;
+                if (io_msg->type == _IO_CONNECT) {
+                    MsgReply(rcvid, EOK, NULL, 0);
+                    continue;
+                }
             }
             MsgError(rcvid, EINVAL);
+            return SURGISIM_ERR_PROTOCOL_INVALID;
+        }
+
+        if (info.msglen < 0) {
+            MsgError(rcvid, EBADMSG);
             return SURGISIM_ERR_PROTOCOL_INVALID;
         }
 
@@ -138,6 +149,9 @@ surgisim_status_t surgisim_ipc_client_send_recv(
 
     if (cli == NULL || cli->coid < 0 || req == NULL || resp == NULL || timeout_ms == 0U) {
         return SURGISIM_ERR_INVALID_ARG;
+    }
+    if (surgisim_ipc_validate_envelope(req, req_bytes, resp_max_bytes) != SURGISIM_OK) {
+        return SURGISIM_ERR_PROTOCOL_INVALID;
     }
 
     timeout_ns = (uint64_t)timeout_ms * 1000000ULL;

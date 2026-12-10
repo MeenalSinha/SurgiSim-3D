@@ -83,6 +83,10 @@ typedef union {
     surgisim_ipc_error_resp_t  error_resp;
 } surgisim_ipc_envelope_t;
 
+/* Compile-time ABI/layout checks */
+_Static_assert(sizeof(surgisim_ipc_header_t) == 32U, "IPC header size must be 32 bytes");
+_Static_assert(sizeof(surgisim_ipc_envelope_t) <= 65536U, "IPC envelope must fit bounded max message size");
+
 surgisim_status_t surgisim_ipc_init_header(
     surgisim_ipc_header_t *hdr,
     surgisim_msg_type_t type,

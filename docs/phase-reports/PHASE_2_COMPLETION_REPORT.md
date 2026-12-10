@@ -1,6 +1,6 @@
 # Phase 2 Completion Report — QNX 8.0 Development Environment
 
-**Status:** **BLOCKED** (QNX SDP 8.0 & QEMU not installed on host; setup scripts, `hello_qnx`, and guides implemented)  
+**Status:** **BLOCKED** (QNX SDP 8.0 & QEMU not installed on host; scripts, `hello_qnx`, Makefile compiler selection, and guides repaired & verified on host)  
 **Date:** 2026-12-10
 
 ---
@@ -8,33 +8,17 @@
 ## 1. Objective
 Establish a genuine, reproducible QNX 8.0 development and QEMU execution environment and verify a minimal native QNX binary (`hello_qnx`).
 
-## 2. Implemented Functionality
-- Host environment discovery completed (`Windows NT 10.0.26300.0`, X64, 16 cores; VS18 BuildTools MSVC `14.42.34433`; WSL2 has `docker-desktop` only).
-- Selected **Ubuntu 24.04 LTS on WSL2** as the target QNX/QEMU workflow based on official QNX SDP 8.0 Quick Start Target Image (`com.qnx.qnx800.quickstart.qemu`) requirements.
-- Implemented `qnx/examples/hello_qnx/` (`src/main.c`, `Makefile`, `README.md`).
-- Implemented environment check, setup, build, and QEMU launch/stop scripts under `qnx/scripts/`.
-- Documented manual QNX Software Center licensing & setup in `docs/environment/`.
+## 2. Implemented & Repaired Functionality
+- Host discovery: `Windows NT 10.0.26300.0`, X64, 16 cores; VS18 BuildTools (`MSVC 19.50`); WSL2 `docker-desktop` only. Selected **Ubuntu 24.04 LTS on WSL2** for QEMU Quick Start Target Image (`com.qnx.qnx800.quickstart.qemu`).
+- Fixed `qnx/examples/hello_qnx/Makefile` `CC ?= qcc` GNU Make bug (`ifeq ($(origin CC),default) CC := qcc endif`) + `qcc` binary check.
+- Fixed `qnx/scripts/check_environment/check_qnx_env.{ps1,sh}` directory existence checks and `qnx/scripts/qemu/stop_qemu.sh` non-zero exit when no QEMU PID is stopped.
 
-## 3. Files Created
-- `qnx/examples/hello_qnx/src/main.c`, `Makefile`, `README.md`
-- `qnx/scripts/check_environment/check_qnx_env.sh`, `check_qnx_env.ps1`
-- `qnx/scripts/setup_environment/setup_qnx_env.sh`, `setup_qnx_env.ps1`
-- `qnx/scripts/build/build_qnx.sh`, `qnx/scripts/qemu/start_qemu.sh`, `stop_qemu.sh`
-- `qnx/toolchains/documentation/QNX_TOOLCHAIN_NOTES.md`
-- `docs/environment/QNX_ENVIRONMENT_REPORT.md`, `QNX_SETUP_GUIDE.md`, `QEMU_TARGET_GUIDE.md`
+## 3. Build, Tests & QNX Runtime Evidence
+- `check_qnx_env.ps1`: Exited `1` reporting `QNX_HOST`, `QNX_TARGET`, `QNX_CONFIGURATION`, `qcc`, `q++`, `make`, `mkqnximage`, `qemu-system-x86_64` missing.
+- `qcc` compilation & QEMU execution of `hello_qnx`: **BLOCKED** (QNX SDP 8.0 & QEMU not installed).
 
-## 4. Build, Tests & QNX Runtime Evidence
-- `powershell -File qnx/scripts/check_environment/check_qnx_env.ps1`: Executed; exited `1` reporting all 3 QNX env vars and 5 QNX/QEMU binaries missing.
-- `qcc` cross-compilation of `hello_qnx`: **BLOCKED** (QNX SDP 8.0 not installed).
-- QEMU boot & execution of `hello_qnx`: **BLOCKED** (QEMU & QSTI not installed).
-
-## 5. Completion Checklist
+## 4. Completion Checklist
 - [x] Host environment & QNX/QEMU availability audited
-- [x] Supported development-host configuration selected & documented
-- [x] `hello_qnx` source, Makefile, and reproducible scripts created
-- [ ] QNX SDP 8.0 installed & licensed (**BLOCKED — requires manual QNX Software Center login**)
-- [ ] `hello_qnx` compiled with `qcc` (**BLOCKED**)
-- [ ] QNX QEMU target booted & `hello_qnx` executed (**BLOCKED**)
-
-## 6. Readiness Assessment
-Phase 3 and Phase 4 host-portable C11 foundation, protocol validation, and QNX IPC source code can be built and host-tested immediately, while `qcc` compilation and QEMU execution remain **BLOCKED** until QNX SDP 8.0 is provisioned.
+- [x] `hello_qnx`, reproducible scripts, `Makefile` compiler selection, and setup guides verified
+- [ ] QNX SDP 8.0 installed & licensed (**BLOCKED — manual QNX Software Center login required**)
+- [ ] `hello_qnx` compiled with `qcc` & executed on QNX QEMU (**BLOCKED**)

@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
             snprintf(resp.pong.responder_name, sizeof(resp.pong.responder_name), "%s", "qnx_supervisor");
             resp.pong.timestamp_ns = now_ns;
             resp.pong.proc_state = SURGISIM_STATE_READY;
-            (void)surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
+            st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
         } else if (req.header.msg_type == SURGISIM_MSG_HEALTH_REQUEST) {
             uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_health_resp_t) - sizeof(surgisim_ipc_header_t));
             surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_HEALTH_RESPONSE, plen, req.header.sequence_num, req.header.correlation_id);
@@ -86,21 +86,24 @@ int main(int argc, char **argv) {
             resp.health_resp.ready = 1U;
             resp.health_resp.uptime_ns = (now_ns >= start_ns) ? (now_ns - start_ns) : 0ULL;
             resp.health_resp.requests_handled = requests_handled;
-            (void)surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_health_resp_t));
+            st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_health_resp_t));
         } else if (req.header.msg_type == SURGISIM_MSG_SHUTDOWN_REQUEST) {
             uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_pong_t) - sizeof(surgisim_ipc_header_t));
             surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_PONG, plen, req.header.sequence_num, req.header.correlation_id);
             snprintf(resp.pong.responder_name, sizeof(resp.pong.responder_name), "%s", "qnx_supervisor");
             resp.pong.timestamp_ns = now_ns;
             resp.pong.proc_state = SURGISIM_STATE_STOPPING;
-            (void)surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
+            st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_pong_t));
             surgisim_lifecycle_request_stop(&lc);
         } else {
             uint32_t plen = (uint32_t)(sizeof(surgisim_ipc_error_resp_t) - sizeof(surgisim_ipc_header_t));
             surgisim_ipc_init_header(&resp.header, SURGISIM_MSG_ERROR_RESPONSE, plen, req.header.sequence_num, req.header.correlation_id);
             resp.error_resp.error_code = SURGISIM_ERR_PROTOCOL_INVALID;
             snprintf(resp.error_resp.detail, sizeof(resp.error_resp.detail), "%s", "Unsupported message type");
-            (void)surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_error_resp_t));
+            st = surgisim_ipc_server_reply(rcvid, 0, &resp, sizeof(surgisim_ipc_error_resp_t));
+        }
+        if (st != SURGISIM_OK) {
+            surgisim_log_event(SURGISIM_LOG_ERROR, "ipc", NULL, st, "MsgReply failed");
         }
     }
 

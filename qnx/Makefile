@@ -1,4 +1,8 @@
-CC ?= qcc
+# Override GNU Make's built-in default 'cc' so qcc is actually selected
+ifeq ($(origin CC),default)
+    CC := qcc
+endif
+
 TARGET_ARCH ?= gcc_ntox86_64
 BUILD_TYPE ?= release
 CFLAGS_BASE := -V$(TARGET_ARCH) -Iinclude -Wall -Wextra -Werror -std=c11
@@ -8,6 +12,9 @@ ifeq ($(BUILD_TYPE),debug)
 else
     CFLAGS := $(CFLAGS_BASE) -O2 -DNDEBUG
 endif
+
+# Tests must NEVER have assertions disabled via -DNDEBUG
+TEST_CFLAGS := $(CFLAGS_BASE) -g -O1 -UNDEBUG
 
 OUT_DIR := build/$(BUILD_TYPE)
 
@@ -37,6 +44,8 @@ TESTS := \
 
 all: check-env $(APPS) $(TESTS)
 
+tests: check-env $(TESTS)
+
 check-env:
 ifndef QNX_HOST
 	$(error QNX_HOST is not set. Source qnxsdp-env.sh first.)
@@ -44,6 +53,10 @@ endif
 ifndef QNX_TARGET
 	$(error QNX_TARGET is not set. Source qnxsdp-env.sh first.)
 endif
+ifeq ($(filter %qcc,$(CC)),)
+	$(error CC='$(CC)' is not QNX qcc. Set CC=qcc or do not override CC with a host compiler.)
+endif
+	@command -v $(CC) >/dev/null 2>&1 || { echo "ERROR: $(CC) not found on PATH"; exit 1; }
 
 $(OUT_DIR):
 	mkdir -p $(OUT_DIR)
@@ -58,13 +71,13 @@ $(OUT_DIR)/qnx_monitor: apps/qnx_monitor/main.c $(COMMON_SRCS) $(IPC_SRCS) | $(O
 	$(CC) $(CFLAGS) -o $@ $^
 
 $(OUT_DIR)/test_foundation: tests/unit/test_foundation.c $(COMMON_SRCS) | $(OUT_DIR)
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) -o $@ $^
 
 $(OUT_DIR)/test_protocol: tests/unit/test_protocol.c $(COMMON_SRCS) | $(OUT_DIR)
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) -o $@ $^
 
 $(OUT_DIR)/test_qnx_ipc: tests/ipc/test_qnx_ipc.c $(COMMON_SRCS) $(IPC_SRCS) | $(OUT_DIR)
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) -o $@ $^
 
 clean:
 	rm -rf build

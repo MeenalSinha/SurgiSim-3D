@@ -1,35 +1,26 @@
 # Phase 3 Completion Report — QNX Native Application Foundation
 
-**Status:** **PASS WITH WARNINGS / PARTIAL BLOCK** (Host-portable C11 foundation & unit tests compiled and passed with `/W4 /WX`; `qcc` cross-compilation **BLOCKED** because QNX SDP 8.0 is not installed)  
+**Status:** **PASS WITH WARNINGS** (All host-portable C11 foundation modules, security/parser/config/lifecycle/logger fixes, and Debug+Release unit tests compiled `/W4 /WX` and **PASSED**; `qcc` cross-compilation **BLOCKED** pending QNX SDP 8.0)  
 **Date:** 2026-12-10
 
 ---
 
 ## 1. Objective
-Establish the modular C11 QNX native foundation: common status/lifecycle/time utilities, centralized runtime configuration loader, policy metadata validator, structured JSON logger, build files, and three executable skeletons.
+Establish the modular C11 QNX native foundation, configuration/policy metadata validation, structured logging, lifecycle management, and three executable skeletons.
 
-## 2. Implemented Functionality & Files Created
-- `qnx/include/surgisim/status/status_codes.h` & `src/status/status_codes.c`: Standardized error codes & stringifier.
-- `qnx/include/surgisim/common/{lifecycle.h,time_util.h}` & `src/common/`: Signal-safe shutdown flags, monotonic nanoseconds, UTC ISO-8601 formatting.
-- `qnx/include/surgisim/logging/logger.h` & `src/logging/logger.c`: Single-line structured JSON logger (never logs secrets).
-- `qnx/include/surgisim/config/{json_min.h,runtime_config.h,policy_config.h}` & `src/config/`: Zero-dependency bounded JSON parser, strict startup config loader (fails on missing/invalid fields or invalid priority ordering), and policy metadata/version/fingerprint validator (no silent default policy).
-- `qnx/config/{qnx_runtime.example.json,safety_policy.example.json}`: Example configuration fixtures.
-- `qnx/Makefile`, `qnx/CMakeLists.txt`: Reproducible QNX `qcc` and host CMake build definitions.
-- `qnx/apps/{qnx_supervisor,qnx_gateway,qnx_monitor}/main.c`: Three independent executable entry points.
-- `qnx/tests/unit/test_foundation.c`: Host-portable unit tests (4 suites).
-- `docs/architecture/QNX_NATIVE_FOUNDATION.md`
+## 2. Implemented & Repaired Functionality
+- Fixed `qnx/Makefile` (`ifeq ($(origin CC),default) CC := qcc endif`, `TEST_CFLAGS` with `-UNDEBUG`).
+- Added `qnx/toolchains/qnx_x86_64.cmake` and `qnx/tests/test_harness.h` (`TEST_ASSERT` immune to `-DNDEBUG`).
+- Replaced naive `strstr` in `json_min.c` with strict recursive-descent JSON validator + duplicate-key/NUL/trailing-garbage/float rejection.
+- Fixed `runtime_config.c` (`--config` duplicate/missing checks, config-relative `policy_bundle_path`, `..` traversal rejection), `lifecycle.c` (`sigaction` without `SA_RESTART` + `sig_atomic_t`), `time_util.c` (overflow-safe QPC math), and `logger.c` (JSON string escaping).
 
 ## 3. Build, Tests & QNX Runtime Evidence
-- **Host-Portable C11 Build (`MSVC 19.50 /std:c11 /W4 /WX`):** **PASSED** (0 warnings, 0 errors).
-- **Host Unit Test (`test_foundation.exe`):** **PASSED** (`test_foundation: ALL TESTS PASSED (4 suites)` — status strings, lifecycle/time, valid/invalid/missing runtime config, valid/invalid/missing policy metadata).
-- **QNX Cross-Compilation (`qcc`):** **BLOCKED** (QNX SDP 8.0 not installed).
+- **Host Debug (`/Od /DDEBUG /W4 /WX`):** `test_foundation_dbg.exe` **PASSED** (5 suites, 0 warnings).
+- **Host Release (`/O2 /DNDEBUG /W4 /WX`):** `test_foundation_rel.exe` **PASSED** (5 suites, 0 warnings; `TEST_ASSERT` verified active).
+- **QNX `qcc` Cross-Compilation:** **BLOCKED** (QNX SDP 8.0 not installed).
 
 ## 4. Completion Checklist
-- [x] Modular `qnx/` structure, common library, logger, config loader, policy metadata prep, 3 executables, build files
-- [x] Zero hardcoded operational config; missing mandatory config fails explicitly
-- [x] Zero external C dependencies (`json_min.c` in-repo)
-- [x] Host-portable unit tests compiled (`/W4 /WX`) and passed
-- [ ] `qcc` cross-compilation verified (**BLOCKED — QNX SDP 8.0 not installed**)
-
-## 5. Readiness Assessment
-Phase 4 native IPC is built cleanly on top of this foundation; QNX target compilation awaits Phase 2 SDK provisioning.
+- [x] Modular `qnx/` C11 foundation, strict JSON/config/policy validation, logging, lifecycle, 3 executables
+- [x] Release assertions active (`TEST_ASSERT`) & verified under `-DNDEBUG`
+- [x] Host Debug & Release unit tests passed (0 warnings)
+- [ ] `qcc` cross-compilation verified (**BLOCKED**)

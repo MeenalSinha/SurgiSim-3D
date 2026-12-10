@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "=== SurgiSim-RT QNX 8.0 Environment Check ==="
+echo "=== SurgiSim-RT QNX 8.0 Environment Check (Linux/WSL2) ==="
 missing=0
 
 for var in QNX_HOST QNX_TARGET QNX_CONFIGURATION; do
     val="${!var:-}"
     if [[ -z "$val" ]]; then
         echo "[MISSING] $var is not set"
+        missing=1
+    elif [[ ! -d "$val" ]]; then
+        echo "[INVALID] $var points to missing directory: $val"
         missing=1
     else
         echo "[OK]      $var=$val"
@@ -26,11 +29,11 @@ done
 if [[ $missing -ne 0 ]]; then
     echo ""
     echo "ERROR: QNX 8.0 toolchain or QEMU is not configured."
-    echo "Run: source qnx/scripts/setup_environment/setup_qnx_env.sh"
+    echo "Run: QNX_SDP_ROOT=<path> source qnx/scripts/setup_environment/setup_qnx_env.sh"
     exit 1
 fi
 
 echo ""
-qcc -V 2>&1 || true
-qemu-system-x86_64 --version 2>&1 || true
+qcc -V 2>&1 | head -n 5 || true
+qemu-system-x86_64 --version 2>&1 | head -n 2 || true
 echo "Environment check PASSED."
