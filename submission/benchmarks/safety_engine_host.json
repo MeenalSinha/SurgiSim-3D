@@ -1,0 +1,14 @@
+{
+  "benchmark": "host_c11_safety_engine",
+  "target_note": "Host C11 preliminary timing only; QNX 8.0 native target BLOCKED",
+  "warmup_iterations": 200,
+  "sample_count": 2000,
+  "error_count": 0,
+  "min_ms": 0.000300,
+  "mean_ms": 0.000337,
+  "p50_ms": 0.000300,
+  "p95_ms": 0.000400,
+  "p99_ms": 0.000400,
+  "max_ms": 0.012500,
+  "throughput_rps": 2965599.05
+}

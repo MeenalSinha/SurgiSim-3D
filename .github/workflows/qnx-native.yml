@@ -1,0 +1,37 @@
+name: QNX 8.0 Native Build & QEMU Verification
+
+# Runs ONLY on a licensed self-hosted QNX SDP 8.0 runner.
+# Standard GitHub-hosted runners do not possess QNX SDP 8.0 licenses or qcc.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qnx-native-qemu:
+    name: Licensed QNX SDP 8.0 Cross-Compile & QEMU Integration
+    runs-on: [self-hosted, qnx80]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate QNX SDP 8.0 environment
+        run: |
+          test -n "${QNX_HOST:-}" && test -n "${QNX_TARGET:-}"
+          command -v qcc
+          command -v q++
+          command -v mkqnximage
+      - name: Cross-compile QNX native binaries & tests
+        run: |
+          cmake -S qnx -B qnx/build-qnx -DCMAKE_SYSTEM_NAME=QNX -DCMAKE_C_COMPILER=qcc
+          cmake --build qnx/build-qnx
+      - name: Boot QEMU, run native tests & clean shutdown
+        run: |
+          ./qnx/scripts/qemu/start_qemu.sh
+          trap "./qnx/scripts/qemu/stop_qemu.sh || true" EXIT
+          ctest --test-dir qnx/build-qnx --output-on-failure
+      - name: Upload native QNX verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qnx-native-logs
+          path: "${{ env.QNX_QEMU_IMAGE_DIR }}/surgisim_qemu.log"

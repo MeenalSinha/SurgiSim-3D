@@ -1,0 +1,81 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-11T08:10:00.879002+00:00",
+    "component": {
+      "type": "application",
+      "name": "surgisim-rt-backend",
+      "version": "2.2.0"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "fastapi",
+      "version": "0.166.0",
+      "purl": "pkg:pypi/fastapi@0.166.0"
+    },
+    {
+      "type": "library",
+      "name": "uvicorn",
+      "version": "0.34.0",
+      "purl": "pkg:pypi/uvicorn@0.34.0"
+    },
+    {
+      "type": "library",
+      "name": "pydantic",
+      "version": "2.14.4",
+      "purl": "pkg:pypi/pydantic@2.14.4"
+    },
+    {
+      "type": "library",
+      "name": "pydantic-settings",
+      "version": "2.16.4",
+      "purl": "pkg:pypi/pydantic-settings@2.16.4"
+    },
+    {
+      "type": "library",
+      "name": "sqlalchemy[asyncio]",
+      "version": "2.1.10",
+      "purl": "pkg:pypi/sqlalchemy[asyncio]@2.1.10"
+    },
+    {
+      "type": "library",
+      "name": "alembic",
+      "version": "1.20.1",
+      "purl": "pkg:pypi/alembic@1.20.1"
+    },
+    {
+      "type": "library",
+      "name": "aiosqlite",
+      "version": "0.22.1",
+      "purl": "pkg:pypi/aiosqlite@0.22.1"
+    },
+    {
+      "type": "library",
+      "name": "asyncpg",
+      "version": "0.32.0",
+      "purl": "pkg:pypi/asyncpg@0.32.0"
+    },
+    {
+      "type": "library",
+      "name": "python-multipart",
+      "version": "0.0.34",
+      "purl": "pkg:pypi/python-multipart@0.0.34"
+    },
+    {
+      "type": "library",
+      "name": "python-jose",
+      "version": "3.5.0",
+      "purl": "pkg:pypi/python-jose@3.5.0"
+    },
+    {
+      "type": "library",
+      "name": "passlib",
+      "version": "1.9.6",
+      "purl": "pkg:pypi/passlib@1.9.6"
+    }
+  ]
+}

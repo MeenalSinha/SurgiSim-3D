@@ -1,0 +1,12 @@
+flowchart TD
+    REQ["Action Proposal"] --> CHK{"QNX Available & Valid?"}
+    CHK -->|"No (Timeout / Crash / HMAC / Policy Mismatch / Stale)"| FC["FAIL_CLOSED (can_proceed = false)"]
+    CHK -->|"Yes"| DL{"Deadline Met & Watchdog Healthy?"}
+    DL -->|"No"| FC
+    DL -->|"Yes"| DEC{"QNX Outcome"}
+    DEC -->|"BLOCK"| BLK["BLOCKED (Cannot be overridden)"]
+    DEC -->|"FLAG"| FLG["FLAGGED (Warning + Audit)"]
+    DEC -->|"ALLOW"| ANA{"Analytical Status"}
+    ANA -->|"BLOCKED"| BLK
+    ANA -->|"FLAGGED"| FLG
+    ANA -->|"APPROVED"| APP["APPROVED"]

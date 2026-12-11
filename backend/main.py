@@ -56,7 +56,7 @@ async def lifespan(app: FastAPI):
     app.state.arbitrator = DecisionArbitrator()
     app.state.qnx_bridge = None
 
-    log.info("SurgiSim-RT starting", extra={"version": "2.1.0", "env": settings.app_env})
+    log.info("SurgiSim-RT starting", extra={"version": "2.2.0", "env": settings.app_env})
     # Reset middleware rate-limit buckets on fresh lifespan start
     mw = app.middleware_stack
     while mw is not None:
@@ -119,7 +119,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="SurgiSim-RT API",
     description="Real-time surgical simulation & QNX safety supervision research platform",
-    version="2.1.0",
+    version="2.2.0",
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
@@ -218,7 +218,7 @@ class AdminUserStatusRequest(BaseModel):
 
 @app.get("/", include_in_schema=False)
 def root():
-    return {"status": "SurgiSim-RT API running", "version": "2.1.0"}
+    return {"status": "SurgiSim-RT API running", "version": "2.2.0"}
 
 
 @app.get("/v1/health/live", tags=["monitoring"])

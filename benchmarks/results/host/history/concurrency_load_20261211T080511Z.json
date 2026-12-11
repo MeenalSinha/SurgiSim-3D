@@ -1,0 +1,35 @@
+{
+  "generated_at_utc": "20261211T080511Z",
+  "benchmark": "host_concurrent_sessions_load",
+  "target_note": "Host Python FastAPI + SQLite + QNX_TEST_DOUBLE",
+  "environment": {
+    "os": "Windows",
+    "os_release": "11",
+    "os_version": "10.0.26300",
+    "architecture": "AMD64",
+    "python_version": "3.14.2",
+    "cpu_count": 16,
+    "qnx_qcc_available": false,
+    "qemu_available": false,
+    "execution_tier": "host_windows_preliminary"
+  },
+  "config": {
+    "concurrency": 4,
+    "samples": 100
+  },
+  "metrics": {
+    "sample_count": 100,
+    "error_count": 0,
+    "min_ms": 55.2346,
+    "max_ms": 161.2118,
+    "mean_ms": 133.5511,
+    "median_ms": 137.2044,
+    "stdev_ms": 14.9708,
+    "p50_ms": 137.2044,
+    "p90_ms": 147.8935,
+    "p95_ms": 150.7641,
+    "p99_ms": 153.0391,
+    "concurrency": 4,
+    "wall_throughput_rps": 29.55
+  }
+}

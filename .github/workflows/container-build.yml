@@ -1,0 +1,31 @@
+name: Container Build & Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-containers:
+    name: Build Backend & Frontend Images
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend container image
+        run: docker build -t surgisim-rt-backend:ci ./backend
+      - name: Build frontend container image
+        run: docker build -t surgisim-rt-frontend:ci --build-arg VITE_API_URL=/api ./frontend
+      - name: Scan backend image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "surgisim-rt-backend:ci"
+          severity: "CRITICAL,HIGH"
+      - name: Scan frontend image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "surgisim-rt-frontend:ci"
+          severity: "CRITICAL,HIGH"

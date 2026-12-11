@@ -1,0 +1,7 @@
+flowchart LR
+    A1["1. InputAgent"] --> A2["2. AnatomyAgent"]
+    A2 --> A3["3. SimulationAgent"]
+    A3 --> A4["4. RiskAnalysisAgent (Math Distance/Weights)"]
+    A4 --> A5["5. ComplianceGuardrailAgent"]
+    A5 -->|"Reconciled with QNX"| A6["6. ExplainabilityAgent"]
+    A6 --> A7["7. AuditAgent (Append-Only)"]

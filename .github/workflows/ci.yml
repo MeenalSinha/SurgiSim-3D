@@ -1,0 +1,119 @@
+name: SurgiSim-RT CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-postgres:
+    name: Backend, PostgreSQL 17 & Fault Injection
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17.2-alpine
+        env:
+          POSTGRES_USER: surgisim
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: surgisim_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U surgisim -d surgisim_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest pytest-asyncio httpx
+      - name: Run backend unit, integration & PostgreSQL 17 tests
+        working-directory: backend
+        env:
+          SURGISIM_PG_TEST_URL: postgresql+asyncpg://surgisim:ci_postgres_password@127.0.0.1:5432/surgisim_test
+        run: pytest -q
+      - name: Run Phase 16 fault-injection suite (Host + QNX_TEST_DOUBLE)
+        run: pytest tests/fault_injection/scenarios -v
+
+  frontend-and-e2e:
+    name: Frontend Lint, Vitest, Build & Playwright E2E
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+      - name: Install frontend dependencies & Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Install backend dependencies for isolated E2E launcher
+        run: pip install -r backend/requirements.txt httpx
+      - name: Lint, unit test & production build
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run test
+          npm run build
+      - name: Run Playwright E2E suite (isolated SQLite + QNX_TEST_DOUBLE)
+        run: |
+          python frontend/e2e/run_e2e_backend.py &
+          BE_PID=$!
+          (cd frontend && VITE_API_URL=http://127.0.0.1:18123 npx vite --host 127.0.0.1 --port 15174 --strictPort) &
+          FE_PID=$!
+          trap "kill $BE_PID $FE_PID 2>/dev/null || true" EXIT
+          sleep 5
+          (cd frontend && npx playwright test --reporter=list)
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+
+  native-c-host:
+    name: C11 Host Build & CTest (Debug & Release)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure, build & test C11 (Debug)
+        run: |
+          cmake -S qnx -B qnx/build-debug -DCMAKE_BUILD_TYPE=Debug
+          cmake --build qnx/build-debug
+          ctest --test-dir qnx/build-debug --output-on-failure
+      - name: Configure, build & test C11 (Release)
+        run: |
+          cmake -S qnx -B qnx/build-release -DCMAKE_BUILD_TYPE=Release
+          cmake --build qnx/build-release
+          ctest --test-dir qnx/build-release --output-on-failure
+
+  compose-validate:
+    name: Docker Compose Configuration Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose.yml syntax
+        env:
+          POSTGRES_PASSWORD: ci_placeholder_password
+          JWT_SECRET: ci_placeholder_jwt_secret_at_least_32_chars
+          BOOTSTRAP_ADMIN_PASSWORD: CiPlaceholderAdminPass!2026
+        run: docker compose config -q

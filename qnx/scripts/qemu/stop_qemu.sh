@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PID_FILE="${QNX_QEMU_PID_FILE:-}"
-if [[ -z "$PID_FILE" ]]; then
-    echo "ERROR: QNX_QEMU_PID_FILE is not set. Cannot verify or stop QEMU process." >&2
+# SurgiSim-RT QNX 8.0 QEMU Shutdown Script
+
+PID_FILE="${QNX_QEMU_PID_FILE:-${QNX_QEMU_IMAGE_DIR:-}/surgisim_qemu.pid}"
+if [[ -z "$PID_FILE" || "$PID_FILE" == "/surgisim_qemu.pid" ]]; then
+    echo "ERROR: Set QNX_QEMU_PID_FILE or QNX_QEMU_IMAGE_DIR to locate QEMU PID file." >&2
     exit 1
 fi
 
@@ -14,12 +16,23 @@ fi
 
 pid="$(cat "$PID_FILE")"
 if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
-    echo "ERROR: No running QEMU process for PID '$pid'." >&2
+    echo "WARNING: No active QEMU process for PID '$pid'; cleaning stale PID file." >&2
     rm -f "$PID_FILE"
-    exit 1
+    exit 0
 fi
 
-echo "Stopping QEMU process PID $pid..."
+echo "Sending SIGTERM to QEMU PID $pid..."
 kill -TERM "$pid"
+for _ in $(seq 1 15); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+        rm -f "$PID_FILE"
+        echo "QEMU PID $pid stopped gracefully."
+        exit 0
+    fi
+    sleep 1
+done
+
+echo "WARNING: QEMU PID $pid did not exit on SIGTERM; sending SIGKILL..." >&2
+kill -KILL "$pid" || true
 rm -f "$PID_FILE"
-echo "QEMU process $pid signaled to stop."
+echo "QEMU PID $pid terminated."

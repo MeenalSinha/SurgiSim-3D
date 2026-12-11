@@ -6,9 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
-## [2.2.0-alpha] - 2026-12-11 (SurgiSim-RT Phases 15–17)
+## [2.2.0] - 2026-12-11 (SurgiSim-RT Phases 15–20)
 
 ### Added
+- **Phase 18 Deployment & CI/CD**:
+  - Updated `docker-compose.yml` (`postgres:17.2-alpine`, `migrate`, `backend`, `frontend` Nginx `/api/` reverse proxy), hardened Dockerfiles, `.dockerignore`s, `.env.example`, QEMU `start_qemu.{sh,ps1}` & `stop_qemu.{sh,ps1}`, and 5 GitHub Actions workflows (`.github/workflows/{ci,security,container-build,qnx-native,release}.yml`).
+- **Phase 19 Documentation, Security Audit & Release**:
+  - Unified `2.2.0` versioning across `backend/main.py`, `frontend/package.json`, and `frontend/vite.config.js`.
+  - Updated `docs/API.md` (`/v1/*` routes), `docs/DEPLOYMENT.md`, `docs/SETUP.md`, CycloneDX 1.5 SBOMs (`docs/release/sbom_*.cdx.json`), `docs/release/*`, and `docs/audits/PHASE_18_TO_20_*`.
+- **Phase 20 QNX Hackathon Submission**:
+  - Created `submission/` package (`README_SUBMISSION.md`, 5 Mermaid diagrams, UI screenshots, raw benchmark data, demo script, silent video storyboard, 14-slide outline, submission checklist).
 - **Phase 15 Comprehensive Testing**:
   - `backend/tests/integration/` (7 full-stack integration suites with `QnxTestDoubleServer` / `QNX_TEST_DOUBLE`).
   - `frontend/e2e/` Playwright Chromium 160 browser E2E suite (`auth`, `sessions`, `simulation`, `qnx-safety`, `audit`, `failure-states`) with isolated launcher `run_e2e_backend.py`.

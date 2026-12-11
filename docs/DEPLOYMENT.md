@@ -1,79 +1,26 @@
-# Deployment Guide
+# SurgiSim-RT Deployment Guide (`v2.2.0`)
 
-This document outlines the strategies and best practices for deploying SurgiSim-3D to a production environment.
+## 1. Environment Configuration
 
-## 🚀 Production Architecture
+Copy [.env.example](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/.env.example) to `.env`. Mandatory production variables validated by `backend/core/config.py`:
 
-In a production setting, the architecture should be hardened for security and high availability.
+- `APP_ENV=production`
+- `DATABASE_URL=postgresql+asyncpg://<user>:<password>@postgres:5432/<db>` (and matching `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`)
+- `JWT_SECRET` (>= 32 characters; never use a static fallback)
+- `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD`
+- `RATE_LIMIT_LOGIN_PER_MIN`, `RATE_LIMIT_SIMULATE_PER_MIN`, `RATE_LIMIT_REPORT_PER_MIN`
+- `QNX_BRIDGE_ENABLED`, `QNX_GATEWAY_HOST`, `QNX_GATEWAY_PORT`, `QNX_IPC_HMAC_KEY`, `QNX_EXPECTED_POLICY_VERSION`, `QNX_EXPECTED_POLICY_SHA256`
+- `TRUST_PROXY_HEADERS` and `TRUSTED_PROXY_IPS`
 
-```mermaid
-graph LR
-    User[Surgeon Workstation] -- HTTPS --> LB[Nginx / Load Balancer]
-    LB -- Proxy --> FE[Frontend Container]
-    LB -- Proxy / Auth --> BE[FastAPI Cluster]
-    BE <--> Redis[(Session Cache)]
-    BE <--> DB[(PostgreSQL)]
-```
-
----
-
-## 🐳 Docker Production Build
-
-Use the provided `docker-compose.yml` as a baseline. For production, ensure you use the production-optimized Dockerfiles.
-
-### Backend Optimization
-The `backend/Dockerfile` should use a multi-stage build to keep images small and use `gunicorn` with `uvicorn` workers:
-
-```dockerfile
-# Start with standard uvicorn
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
-```
-
-### Frontend Optimization
-The `frontend/Dockerfile` builds the Vite app and serves it via Nginx:
+## 2. Docker Compose Deployment
 
 ```bash
-docker build -t surgisim-frontend ./frontend
+docker compose config -q
+docker compose up -d --build
 ```
 
----
+Startup order: `postgres` (`pg_isready`) -> `migrate` (`alembic upgrade head`) -> `backend` (`/v1/health/live`) -> `frontend` (Nginx `/api/` reverse proxy on port `8080`).
 
-## 🌐 Environment Variables
+## 3. External QNX 8.0 Target
 
-Ensure these are set in your production environment (CI/CD or `.env` file):
-
-| Environment Variable | Production Required | Note |
-| :--- | :--- | :--- |
-| `NODE_ENV` | `production` | Optimizes React & Vite |
-| `VITE_API_URL` | `https://api.surgisim.example.com` | Point to your LB/Gateway |
-| `SECRET_KEY` | **YES** | Generate a high-entropy string |
-| `CORS_ORIGINS` | Specific Domain | Only allow your production URL |
-| `DB_PATH` | Persisted Volume | Ensure backup strategies are active |
-
----
-
-## 🛡️ Hardening & Compliance
-
-1.  **SSL/TLS**: Always serve over `https`. Terminate SSL at the Nginx or Load Balancer level.
-2.  **Rate Limiting**: The built-in rate limiter is set to `60 req/min`. Adjust `RATE_LIMIT` env var if needed.
-3.  **Audit Persistence**: In production, we recommend migrating from SQLite to **PostgreSQL** for better concurrency and ACID compliance.
-4.  **Security Headers**: Configure Nginx to include `Content-Security-Policy`, `X-Frame-Options`, and `HSTS`.
-
----
-
-## 📈 Monitoring
-
-- **Health Checks**: Monitor `/v1/health` for uptime.
-- **Log Aggregation**: All agents emit structured JSON logs. Pipe these to ELK (Elasticsearch, Logstash, Kibana) or Datadog for tracing session trajectories.
-- **Agent Latency**: Track the time taken for `run_full_pipeline` to identify bottlenecks in risk analysis or explanation generation.
-
----
-
-## 🔄 CI/CD Pipeline
-
-We recommend a standard GitHub Actions workflow:
-1.  **Lint**: `flake8` (Python), `eslint` (React).
-2.  **Test**: `pytest` (Backend), `vitest` (Frontend).
-3.  **Build**: Create Docker images.
-4.  **Push**: Push to Amazon ECR / Google Artifact Registry.
-5.  **Deploy**: Update K8s deployment or ECS service.
+QNX SDP 8.0 (`qnx_supervisor`, `qnx_gateway`, `qnx_monitor`) runs outside standard Linux containers on a licensed QNX/QEMU target (`qnx/scripts/qemu/start_qemu.sh`). If unreachable or invalid, the backend fails closed (`FAIL_CLOSED`).

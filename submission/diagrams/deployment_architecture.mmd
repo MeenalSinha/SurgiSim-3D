@@ -1,0 +1,6 @@
+flowchart TB
+    Browser["Browser Client"] -->|":8080"| FE["Frontend Container (Nginx 1.27 + React Dist)"]
+    FE -->|"/api/ -> :8000/"| BE["Backend Container (FastAPI + Uvicorn, non-root)"]
+    MIG["Migrate Job (alembic upgrade head)"] -->|"Runs before Backend"| PG["PostgreSQL 17.2 Container + Volume"]
+    BE --> PG
+    BE -.->|"TCP SRT1 + HMAC-SHA256"| QNX["External Licensed QNX 8.0 / QEMU Target (Separate from Linux Containers)"]

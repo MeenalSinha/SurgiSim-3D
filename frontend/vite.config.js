@@ -19,13 +19,13 @@ export default defineConfig({
     exclude: ['@mediapipe/tasks-vision', 'hls.js'],
   },
   build: {
-    sourcemap: true,
+    sourcemap: process.env.VITE_SOURCEMAP === 'true',
     rollupOptions: {
       // Remove manualChunks - it conflicts with optimizeDeps.exclude
       external: [],
     },
   },
   define: {
-    __APP_VERSION__: JSON.stringify('1.0.0'),
+    __APP_VERSION__: JSON.stringify('2.2.0'),
   },
 })

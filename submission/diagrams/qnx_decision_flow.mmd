@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant U as User / Browser
+    participant B as FastAPI + 7 Agents
+    participant Q as QnxBridgeClient (SRT1+HMAC)
+    participant S as qnx_supervisor (C11)
+    participant D as PostgreSQL / SQLite
+    U->>B: POST /v1/simulate (x, y, z, action)
+    B->>B: Input -> Anatomy -> Simulation -> Risk -> Compliance
+    B->>Q: ActionProposal (request_id, seq, policy_sha256)
+    Q->>S: Framed + HMAC-SHA256 Request
+    S->>S: Policy Verify + Geometry + CLOCK_MONOTONIC Deadline
+    S-->>Q: ALLOW / FLAG / BLOCK + Telemetry
+    Q-->>B: Verified QnxDecision (or FAIL_CLOSED on error/timeout)
+    B->>B: DecisionArbitrator (QNX BLOCK overrides Analytical)
+    B->>D: Atomic Commit (action + qnx_decision + append-only audit)
+    B-->>U: Reconciled Outcome + Explanation + Correlation ID

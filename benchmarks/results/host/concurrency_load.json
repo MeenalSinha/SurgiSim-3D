@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "20261211T072218Z",
+  "generated_at_utc": "20261211T080511Z",
   "benchmark": "host_concurrent_sessions_load",
   "target_note": "Host Python FastAPI + SQLite + QNX_TEST_DOUBLE",
   "environment": {
@@ -20,16 +20,16 @@
   "metrics": {
     "sample_count": 100,
     "error_count": 0,
-    "min_ms": 57.5176,
-    "max_ms": 166.6537,
-    "mean_ms": 131.9113,
-    "median_ms": 143.3168,
-    "stdev_ms": 28.8131,
-    "p50_ms": 143.3168,
-    "p90_ms": 157.5156,
-    "p95_ms": 161.822,
-    "p99_ms": 166.1248,
+    "min_ms": 55.2346,
+    "max_ms": 161.2118,
+    "mean_ms": 133.5511,
+    "median_ms": 137.2044,
+    "stdev_ms": 14.9708,
+    "p50_ms": 137.2044,
+    "p90_ms": 147.8935,
+    "p95_ms": 150.7641,
+    "p99_ms": 153.0391,
     "concurrency": 4,
-    "wall_throughput_rps": 29.9
+    "wall_throughput_rps": 29.55
   }
 }

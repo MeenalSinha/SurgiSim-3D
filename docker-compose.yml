@@ -1,39 +1,97 @@
-version: '3.9'
+# SurgiSim-RT Docker Compose Stack
+# NOTE: QNX SDP 8.0 / QEMU runs on an external licensed QNX host or QEMU target
+# reachable via QNX_GATEWAY_HOST:QNX_GATEWAY_PORT. It is intentionally NOT
+# simulated inside Linux containers.
 
 services:
+  postgres:
+    image: postgres:17.2-alpine
+    container_name: surgisim-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-surgisim_rt}
+      POSTGRES_USER: ${POSTGRES_USER:-surgisim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - surgisim_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-surgisim} -d ${POSTGRES_DB:-surgisim_rt}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: surgisim-migrate
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-surgisim}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-surgisim_rt}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: surgisim-backend
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     environment:
-      - CORS_ORIGINS=http://localhost,http://localhost:80,http://frontend
-      - DB_PATH=/app/data/surgisim.db
-    volumes:
-      - ./backend/data:/app/data
-    restart: unless-stopped
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-surgisim}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-surgisim_rt}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (>= 32 chars)}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD must be set}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      QNX_BRIDGE_ENABLED: ${QNX_BRIDGE_ENABLED:-true}
+      QNX_GATEWAY_HOST: ${QNX_GATEWAY_HOST:-host.docker.internal}
+      QNX_GATEWAY_PORT: ${QNX_GATEWAY_PORT:-9400}
+      QNX_IPC_HMAC_KEY: ${QNX_IPC_HMAC_KEY:-}
+      QNX_EXPECTED_POLICY_VERSION: ${QNX_EXPECTED_POLICY_VERSION:-1.0.0}
+      QNX_EXPECTED_POLICY_SHA256: ${QNX_EXPECTED_POLICY_SHA256:-}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.16.0.0/12,127.0.0.1,::1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health/live', timeout=3)"]
+      interval: 15s
+      timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s
+    mem_limit: 1g
+    stop_grace_period: 15s
+    restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - VITE_API_URL=http://localhost:8000
+        VITE_API_URL: ${VITE_API_URL:-/api}
     container_name: surgisim-frontend
     ports:
-      - "80:80"
+      - "${FRONTEND_PORT:-8080}:80"
     depends_on:
       backend:
         condition: service_healthy
+    mem_limit: 256m
     restart: unless-stopped
+
+volumes:
+  surgisim_pg_data:
 
 networks:
   default:

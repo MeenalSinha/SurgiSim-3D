@@ -1,0 +1,10 @@
+flowchart LR
+    UI["React 18 + Three.js Workstation"] -->|"/api -> /v1/* (JWT + RBAC)"| API["FastAPI Backend"]
+    API --> AG["7-Agent Analytical Pipeline"]
+    API -->|"SRT1 + HMAC-SHA256 + Replay Seq"| BR["QnxBridgeClient"]
+    BR <-->|"TCP (Live QNX or QNX_TEST_DOUBLE)"| GW["qnx_gateway (C11)"]
+    GW <-->|"QNX MsgSend/MsgReceive (BLOCKED on host)"| SUP["qnx_supervisor (C11 Deterministic Engine)"]
+    MON["qnx_monitor (Watchdog + Telemetry)"] <-->|"Heartbeat / Fault Latch"| SUP
+    API --> ARB["DecisionArbitrator (QNX BLOCK > Analytical)"]
+    ARB --> DB["SQLAlchemy 2.x (PostgreSQL 17 / SQLite WAL)"]
+    DB --> AUD["Append-Only audit_events & system_events"]

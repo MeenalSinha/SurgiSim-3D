@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "20261211T070254Z",
+  "generated_at_utc": "20261211T080454Z",
   "benchmark": "host_tcp_srt1_hmac_bridge_roundtrip",
   "target_note": "Host Python QNX_TEST_DOUBLE \u2014 NOT native QNX gateway",
   "environment": {
@@ -20,15 +20,15 @@
   "metrics": {
     "sample_count": 100,
     "error_count": 0,
-    "min_ms": 0.1659,
-    "max_ms": 1.5427,
-    "mean_ms": 0.4484,
-    "median_ms": 0.4266,
-    "stdev_ms": 0.2329,
-    "p50_ms": 0.4266,
-    "p90_ms": 0.6839,
-    "p95_ms": 0.8568,
-    "p99_ms": 1.3346,
-    "throughput_rps": 2230.12
+    "min_ms": 0.1149,
+    "max_ms": 0.7161,
+    "mean_ms": 0.2445,
+    "median_ms": 0.2146,
+    "stdev_ms": 0.1211,
+    "p50_ms": 0.2146,
+    "p90_ms": 0.4095,
+    "p95_ms": 0.4428,
+    "p99_ms": 0.5793,
+    "throughput_rps": 4089.7
   }
 }
