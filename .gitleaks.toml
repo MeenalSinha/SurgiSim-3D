@@ -1,0 +1,21 @@
+title = "SurgiSim-RT Gitleaks Policy"
+
+[extend]
+useDefault = true
+
+# Allowlist documented test fixtures, isolated E2E/benchmark keys, and markdown/example docs.
+# Production source under backend/, frontend/src/, qnx/src/, qnx/apps/, docker-compose.yml,
+# and .github/ remains strictly scanned.
+[allowlist]
+description = "Test fixtures, isolated E2E/benchmark test doubles, and documentation examples"
+paths = [
+  '''^\.env\.example$''',
+  '''^backend/tests/''',
+  '''^tests/''',
+  '''^frontend/e2e/''',
+  '''^frontend/src/tests/''',
+  '''^qnx/tests/''',
+  '''^benchmarks/''',
+  '''^docs/''',
+  '''^submission/''',
+]

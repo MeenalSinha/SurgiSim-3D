@@ -42,9 +42,9 @@ jobs:
         working-directory: backend
         env:
           SURGISIM_PG_TEST_URL: postgresql+asyncpg://surgisim:ci_postgres_password@127.0.0.1:5432/surgisim_test
-        run: pytest -q
+        run: python -m pytest -q
       - name: Run Phase 16 fault-injection suite (Host + QNX_TEST_DOUBLE)
-        run: pytest tests/fault_injection/scenarios -v
+        run: python -m pytest tests/fault_injection/scenarios -v
 
   frontend-and-e2e:
     name: Frontend Lint, Vitest, Build & Playwright E2E

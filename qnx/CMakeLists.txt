@@ -15,6 +15,7 @@ if(MSVC)
     string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
     add_compile_options(/W4 /WX /D_CRT_SECURE_NO_WARNINGS)
 else()
+    add_compile_definitions(_POSIX_C_SOURCE=200809L)
     add_compile_options(-Wall -Wextra -Werror)
 endif()
 
@@ -40,6 +41,9 @@ set(SURGISIM_COMMON_SRCS
 )
 
 add_library(surgisim_common STATIC ${SURGISIM_COMMON_SRCS})
+if(NOT WIN32)
+    target_link_libraries(surgisim_common PUBLIC m)
+endif()
 
 enable_testing()
 add_executable(test_foundation tests/unit/test_foundation.c)
