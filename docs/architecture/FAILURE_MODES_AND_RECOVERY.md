@@ -20,3 +20,7 @@
 | 13 | **Frontend disconnection** | Browser offline / Axios timeout | UI displays connection error; pending action status unknown | **Safe** (backend persists true outcome) | User reloads audit log on reconnect | Normal backend audit log | Browser offline toggle test |
 | 14 | **Invalid configuration** | Pydantic `BaseSettings` or QNX JSON validator fails at startup | Process exits non-zero with explicit error | **Fail Closed** (refuses to start) | Fix config and redeploy | Startup error log | Negative config unit tests |
 | 15 | **Incompatible policy version** | `host.policy_sha256 != qnx.policy_sha256` | `QnxBridgeClient` blocks simulation requests (`FAIL_CLOSED`) | **Fail Closed** | Deploy matching policy bundle to Host & QNX | Log `POLICY_VERSION_MISMATCH` | Mismatched policy hash test |
+
+## Phase 16 Automated Verification Status
+
+All 15 failure scenarios above are verified by `tests/fault_injection/scenarios/` (`pytest tests/fault_injection/scenarios -v` -> **15 passed**). Scenarios 1–14 execute end-to-end on host using isolated temp databases, loopback TCP, and `QNX_TEST_DOUBLE`; Scenario 15 (`test_native_ipc_failure.py`) verifies host `SURGISIM_ERR_NOT_READY`, while live QNX/QEMU native fault injection remains **BLOCKED** pending QNX SDP 8.0.

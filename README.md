@@ -114,7 +114,17 @@ SurgiSim-3D implements a tiered compliance system:
 
 ## ⚖️ Disclaimer
 
-SurgiSim-3D is a research prototype designed for architectural demonstration. It uses synthetic anatomical data and Rule-Based AI logic. **It is not intended for clinical use, medical training, or actual surgical decision support.**
+SurgiSim-RT (evolved from SurgiSim-3D) is a research prototype designed for architectural demonstration. It uses synthetic anatomical data, mathematical distance-based risk calculations, and deterministic QNX safety supervision. **It is not intended for clinical use, medical training, or actual surgical decision support.**
+
+---
+
+## 🧪 Verification & Benchmarking (Phases 15–17)
+
+- **Backend Integration & Unit (`pytest -q`)**: `132 passed, 1 skipped` (live PostgreSQL `17.9` verified separately: `1 passed`).
+- **Frontend**: ESLint (`0 errors`), Vitest (`11/11`), Vite build (`684 modules`), Playwright E2E (`6/6 passed` against isolated FastAPI + `QNX_TEST_DOUBLE`).
+- **Fault Injection (`tests/fault_injection/scenarios`)**: `15/15 passed`.
+- **C11 Native Subsystem (`qnx/`)**: CMake Debug & Release CTest (`4/5 passed, 1 skipped` on Windows host); native QNX SDP 8.0 (`qcc`) / QEMU `x86_64` execution is **BLOCKED** pending toolchain installation.
+- **Host Preliminary Benchmarks (`benchmarks/results/host/`, `0` errors)**: Host C11 `safety_engine` (`p50=0.0003 ms`), TCP/SRT1/HMAC bridge (`p50=0.4266 ms`, `2230.12 rps`), E2E `/v1/simulate` (`p50=75.981 ms`, `12.96 rps`), Concurrency=4 (`29.90 rps`). Native QNX benchmarks remain `TBD (BLOCKED)`.
 
 ---
 

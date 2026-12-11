@@ -1,10 +1,12 @@
 import os
 import json
 import math
+from pathlib import Path
 import random
 from core.logging import get_logger
 
 logger = get_logger("agents.anatomy")
+_DEFAULT_LIBRARY_PATH = str(Path(__file__).resolve().parent.parent / "data" / "anatomy_library.json")
 
 class AnatomyAgent:
     """
@@ -12,7 +14,7 @@ class AnatomyAgent:
     Loads anatomical definitions from external library files.
     """
 
-    def __init__(self, library_path: str = "data/anatomy_library.json"):
+    def __init__(self, library_path: str = _DEFAULT_LIBRARY_PATH):
         self.library = self._load_library(library_path)
 
     def _load_library(self, path: str) -> dict:

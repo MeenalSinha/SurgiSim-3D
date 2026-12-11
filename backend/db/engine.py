@@ -1,8 +1,10 @@
 """Async SQLAlchemy engine, SQLite WAL pragmas, and PostgreSQL support."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Optional
+import weakref
 
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import (
@@ -47,15 +49,36 @@ class DatabaseManager:
             expire_on_commit=False,
             autoflush=False,
         )
+        self._sqlite_locks: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = weakref.WeakKeyDictionary()
+
+    def _get_sqlite_lock(self) -> Optional[asyncio.Lock]:
+        if not self.is_sqlite:
+            return None
+        loop = asyncio.get_running_loop()
+        lock = self._sqlite_locks.get(loop)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._sqlite_locks[loop] = lock
+        return lock
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[AsyncSession]:
-        async with self.session_factory() as sess:
-            try:
-                yield sess
-            except Exception:
-                await sess.rollback()
-                raise
+        lock = self._get_sqlite_lock()
+        if lock is not None:
+            async with lock:
+                async with self.session_factory() as sess:
+                    try:
+                        yield sess
+                    except Exception:
+                        await sess.rollback()
+                        raise
+        else:
+            async with self.session_factory() as sess:
+                try:
+                    yield sess
+                except Exception:
+                    await sess.rollback()
+                    raise
 
     async def verify_sqlite_pragmas(self) -> dict[str, object]:
         """Query runtime PRAGMA settings to verify WAL, FK, and busy_timeout."""

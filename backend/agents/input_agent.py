@@ -1,9 +1,11 @@
 import os
 import json
 from datetime import datetime
+from pathlib import Path
 from core.logging import get_logger
 
 logger = get_logger("agents.input")
+_DEFAULT_GUIDELINES_PATH = str(Path(__file__).resolve().parent.parent / "data" / "clinical_guidelines.json")
 
 class InputAgent:
     """
@@ -11,7 +13,7 @@ class InputAgent:
     Normalizes patient data against clinical guideline datasets.
     """
 
-    def __init__(self, guidelines_path: str = "data/clinical_guidelines.json"):
+    def __init__(self, guidelines_path: str = _DEFAULT_GUIDELINES_PATH):
         self.guidelines = self._load_guidelines(guidelines_path)
         self.organ_defaults = self.guidelines.get("organ_defaults", {})
         self.comorbidity_risk = self.guidelines.get("comorbidity_weights", {})

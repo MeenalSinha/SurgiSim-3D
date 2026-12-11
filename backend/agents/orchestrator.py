@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime, timezone
+import hashlib
 from typing import Any, Awaitable, Callable, Optional
 import uuid
 
@@ -59,10 +60,10 @@ class AgentOrchestrator:
         self.require_qnx = require_qnx
         self._persist_audit_fn = persist_audit_fn
 
-        self.input_agent = InputAgent()
-        self.anatomy_agent = AnatomyAgent()
-        self.simulation_agent = SimulationAgent()
         if settings is not None:
+            self.input_agent = InputAgent(guidelines_path=str(settings.clinical_guidelines_path))
+            self.anatomy_agent = AnatomyAgent(library_path=str(settings.anatomy_library_path))
+            self.simulation_agent = SimulationAgent()
             self.risk_agent = RiskAnalysisAgent(
                 guidelines_path=settings.clinical_guidelines_path,
                 risk_models_path=settings.risk_models_path,
@@ -74,6 +75,9 @@ class AgentOrchestrator:
                 templates_path=settings.explainability_templates_path
             )
         else:
+            self.input_agent = InputAgent()
+            self.anatomy_agent = AnatomyAgent()
+            self.simulation_agent = SimulationAgent()
             self.risk_agent = RiskAnalysisAgent()
             self.compliance_agent = ComplianceGuardrailAgent()
             self.explainability_agent = ExplainabilityAgent()
@@ -148,7 +152,12 @@ class AgentOrchestrator:
         if not req_id or req_id == "—":
             req_id = f"REQ-{uuid.uuid4().hex[:12].upper()}"
         action_num = self.state.action_counter
-        action_id = f"ACT-{action_num:04d}"
+        candidate_id = f"{self.state.session_id}-ACT-{action_num:04d}"
+        if len(candidate_id) <= 64:
+            action_id = candidate_id
+        else:
+            sid_hash = hashlib.sha256(self.state.session_id.encode("utf-8")).hexdigest()[:16]
+            action_id = f"{sid_hash}-ACT-{action_num:04d}"
 
         # Stage 3: Simulation capture
         sim_capture = self.simulation_agent.capture(action_copy)

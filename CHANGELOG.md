@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [2.2.0-alpha] - 2026-12-11 (SurgiSim-RT Phases 15–17)
+
+### Added
+- **Phase 15 Comprehensive Testing**:
+  - `backend/tests/integration/` (7 full-stack integration suites with `QnxTestDoubleServer` / `QNX_TEST_DOUBLE`).
+  - `frontend/e2e/` Playwright Chromium 160 browser E2E suite (`auth`, `sessions`, `simulation`, `qnx-safety`, `audit`, `failure-states`) with isolated launcher `run_e2e_backend.py`.
+- **Phase 16 Fault Injection & Reliability**:
+  - `tests/fault_injection/` framework and all 15 scenarios matching `FAILURE_MODES_AND_RECOVERY.md`.
+- **Phase 17 Performance Benchmarking**:
+  - `benchmarks/qnx/benchmark_safety_engine.c`, `benchmarks/bridge/benchmark_tcp_roundtrip.py`, `benchmarks/backend/benchmark_end_to_end.py`, `benchmarks/load/benchmark_concurrency.py`, and raw JSON/CSV results in `benchmarks/results/host/`.
+
+### Fixed
+- `backend/agents/input_agent.py`, `anatomy_agent.py`, `orchestrator.py`: Resolved CWD-relative `data/` loading failure when launched outside `backend/`.
+- `backend/db/engine.py`: Added per-event-loop `asyncio.Lock` around SQLite `DatabaseManager.session()` to prevent `SQLITE_BUSY` deadlocks.
+- `backend/agents/orchestrator.py`: Scoped `action_id` per `session_id` to fix cross-session `proposed_actions.id` `IntegrityError` (`503`) under concurrent multi-session load.
+- `frontend/vitest.config.js`: Excluded `e2e/` from Vitest discovery.
+
 ## [2.1.0-alpha] - 2026-12-10 (SurgiSim-RT Phases 12–14)
 
 ### Added

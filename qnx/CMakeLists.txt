@@ -66,6 +66,9 @@ target_link_libraries(test_qnx_ipc surgisim_ipc surgisim_common)
 add_test(NAME test_qnx_ipc COMMAND test_qnx_ipc WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set_tests_properties(test_qnx_ipc PROPERTIES SKIP_RETURN_CODE 77)
 
+add_executable(benchmark_safety_engine ../benchmarks/qnx/benchmark_safety_engine.c)
+target_link_libraries(benchmark_safety_engine surgisim_common)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
     add_executable(qnx_supervisor apps/qnx_supervisor/main.c)
     target_link_libraries(qnx_supervisor surgisim_ipc surgisim_common m)
