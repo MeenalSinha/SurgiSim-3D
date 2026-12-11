@@ -162,7 +162,8 @@ async def test_end_to_end_fastapi_qnx_arbitration_and_ownership(tmp_path, monkey
             # 8. QNX server stopped -> FAIL_CLOSED
             await main_mod.app.state.qnx_bridge.close()
             server.close()
-            server.close_clients()
+            if hasattr(server, "close_clients"):
+                server.close_clients()
             await server.wait_closed()
             r_down = await client.post("/v1/simulate", json={"x": -5.0, "y": -5.0, "z": -5.0}, headers=admin_hdr)
             assert r_down.status_code == 200
