@@ -42,7 +42,7 @@ export default function Sidebar({ patientData, anatomyModel, lastResult }) {
   const hasLastExecution = Boolean(lastResult?.compliance_status)
 
   return (
-    <div className="w-56 flex-shrink-0 flex flex-col border-r border-slate-200 bg-white overflow-y-auto">
+    <div className="w-full lg:w-56 flex-shrink-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200 bg-white lg:overflow-y-auto">
 
       {/* Patient Profile */}
       <div className="p-3 border-b border-slate-100">

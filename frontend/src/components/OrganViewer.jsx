@@ -246,11 +246,24 @@ function Scene({ anatomyModel, onAction, lastResult, loading, incisionPoints }) 
 export default function OrganViewer({ anatomyModel, onAction, lastResult, loading }) {
   const organ = anatomyModel?.organ || 'liver'
   const [incisionPoints, setIncisionPoints] = useState([])
+  const [coordX, setCoordX] = useState('0.0')
+  const [coordY, setCoordY] = useState('0.0')
+  const [coordZ, setCoordZ] = useState('0.0')
 
   const handleAction = useCallback((x, y, z) => {
     setIncisionPoints(prev => [...prev.slice(-14), { x, y, z, color: '#3b82f6' }])
     onAction(x, y, z)
   }, [onAction])
+
+  const handleCoordinateSubmit = (e) => {
+    e.preventDefault()
+    if (loading) return
+    const x = Number(coordX)
+    const y = Number(coordY)
+    const z = Number(coordZ)
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return
+    handleAction(x, y, z)
+  }
 
   return (
     <div className="relative w-full h-full bg-slate-50">
@@ -289,10 +302,57 @@ export default function OrganViewer({ anatomyModel, onAction, lastResult, loadin
 
       {/* Action count badge */}
       {incisionPoints.length > 0 && (
-        <div className="absolute bottom-12 left-3 z-10 bg-slate-800 text-white text-xs font-mono px-2 py-1 rounded pointer-events-none">
+        <div className="absolute bottom-14 left-3 z-10 bg-slate-800 text-white text-xs font-mono px-2 py-1 rounded pointer-events-none">
           {incisionPoints.length} incision{incisionPoints.length !== 1 ? 's' : ''} placed
         </div>
       )}
+
+      {/* Accessible Manual Coordinate Submission Bar */}
+      <form
+        onSubmit={handleCoordinateSubmit}
+        className="absolute bottom-2 right-2 z-10 flex flex-wrap items-center gap-1.5 bg-white/95 border border-slate-200 rounded px-2.5 py-1.5 shadow-sm"
+      >
+        <label className="flex items-center gap-1 text-xs font-mono text-slate-600">
+          X
+          <input
+            aria-label="Coordinate X"
+            type="number"
+            step="0.05"
+            value={coordX}
+            onChange={(e) => setCoordX(e.target.value)}
+            className="w-16 px-1.5 py-0.5 text-xs border border-slate-300 rounded"
+          />
+        </label>
+        <label className="flex items-center gap-1 text-xs font-mono text-slate-600">
+          Y
+          <input
+            aria-label="Coordinate Y"
+            type="number"
+            step="0.05"
+            value={coordY}
+            onChange={(e) => setCoordY(e.target.value)}
+            className="w-16 px-1.5 py-0.5 text-xs border border-slate-300 rounded"
+          />
+        </label>
+        <label className="flex items-center gap-1 text-xs font-mono text-slate-600">
+          Z
+          <input
+            aria-label="Coordinate Z"
+            type="number"
+            step="0.05"
+            value={coordZ}
+            onChange={(e) => setCoordZ(e.target.value)}
+            className="w-16 px-1.5 py-0.5 text-xs border border-slate-300 rounded"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={loading}
+          className="px-2.5 py-1 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded disabled:opacity-50"
+        >
+          Simulate Action
+        </button>
+      </form>
 
       <CanvasErrorBoundary>
         <Canvas

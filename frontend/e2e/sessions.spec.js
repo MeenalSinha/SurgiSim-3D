@@ -9,6 +9,7 @@ test.describe('Browser Workflow B & F — Session Management and Isolation', () 
     await expect(page.getByText('SurgiSim-RT')).toBeVisible()
 
     await page.getByRole('button', { name: /^sessions$/i }).click()
+    await expect(page.getByLabel(/synthetic organ/i)).toContainText('Liver (2 zones)')
     await page.getByLabel(/new session id/i).fill('E2E-BRAIN-1')
     await page.getByLabel(/synthetic organ/i).selectOption('brain')
     await page.getByRole('button', { name: /create session/i }).click()

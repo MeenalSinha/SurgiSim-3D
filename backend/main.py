@@ -287,12 +287,14 @@ async def list_organs(
     lib: dict = getattr(request.app.state, "anatomy_library", {})
     organs = []
     for organ_id, info in lib.items():
+        zones = info.get("zones", info.get("critical_zones", []))
+        corridors = info.get("corridors", info.get("safe_corridors", []))
         organs.append({
             "id": organ_id,
             "name": info.get("name", organ_id.title()),
             "dimensions": info.get("dimensions", {}),
-            "zone_count": len(info.get("critical_zones", [])),
-            "safe_corridors": info.get("safe_corridors", []),
+            "zone_count": len(zones),
+            "safe_corridors": corridors,
             "synthetic": True,
         })
     return {"organs": organs, "coordinate_frame": "organ_local_cartesian"}

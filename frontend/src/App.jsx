@@ -348,11 +348,11 @@ export default function App() {
       )}
 
       {activeView === 'workspace' && (
-        <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-y-auto lg:overflow-hidden">
           <Sidebar patientData={patientData} anatomyModel={anatomyModel} lastResult={lastResult} />
 
           <div className="flex flex-col flex-1 min-w-0 relative">
-            <div className="flex-1 min-h-0 relative">
+            <div className="flex-1 min-h-[320px] lg:min-h-0 relative">
               {anatomyModel ? (
                 <OrganViewer
                   anatomyModel={anatomyModel}
@@ -377,7 +377,7 @@ export default function App() {
             <AgentPipeline active={pipelineActive} lastResult={lastResult} />
           </div>
 
-          <div className="w-80 flex-shrink-0 bg-white border-l border-slate-200 flex flex-col min-h-0">
+          <div className="w-full lg:w-80 flex-shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col min-h-[280px] lg:min-h-0">
             <div className="flex border-b border-slate-200 flex-shrink-0 bg-slate-50">
               {[
                 { id: 'risk', label: 'Risk' },
