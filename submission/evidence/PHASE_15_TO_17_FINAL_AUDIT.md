@@ -5,7 +5,7 @@
 
 ## Executive Summary
 
-1. **Pre-Upgrade (Phases 12–14):** Verified via [PHASE_12_TO_14_PRE_UPGRADE_VERIFICATION.md](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/docs/audits/PHASE_12_TO_14_PRE_UPGRADE_VERIFICATION.md).
+1. **Pre-Upgrade (Phases 12–14):** Verified via [PHASE_12_TO_14_PRE_UPGRADE_VERIFICATION.md](../../docs/audits/PHASE_12_TO_14_PRE_UPGRADE_VERIFICATION.md).
 2. **Phase 15 (Comprehensive Testing):** **PASS (Host / PostgreSQL / Playwright / C11)**; **BLOCKED (Native QNX / QEMU)**.
    - Backend `pytest -q`: `132 passed, 1 skipped`
    - Live PostgreSQL 17.9: `1 passed`

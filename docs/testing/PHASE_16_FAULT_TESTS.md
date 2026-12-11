@@ -1,10 +1,10 @@
 # Phase 16 Fault Injection Tests
 
-**Location:** [tests/fault_injection/](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/tests/fault_injection/)  
+**Location:** [tests/fault_injection/](../../tests/fault_injection)  
 **Execution:** `pytest tests/fault_injection/scenarios -v`  
 **Result:** **15 passed, 14 warnings in 5.33s**
 
-All 15 failure scenarios defined in [FAILURE_MODES_AND_RECOVERY.md](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/docs/architecture/FAILURE_MODES_AND_RECOVERY.md) are implemented as automated, reproducible tests in isolated temp directories (`tmp_path`) and loopback ports:
+All 15 failure scenarios defined in [FAILURE_MODES_AND_RECOVERY.md](../architecture/FAILURE_MODES_AND_RECOVERY.md) are implemented as automated, reproducible tests in isolated temp directories (`tmp_path`) and loopback ports:
 
 1. `test_supervisor_crash.py` — Supervisor crash fails closed (`BLOCKED` / `can_proceed=false`) and recovers on health restoration.
 2. `test_gateway_crash.py` — Gateway TCP disconnect fails closed and recovers after restart.

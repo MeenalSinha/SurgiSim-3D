@@ -1,6 +1,6 @@
 # Fault Injection Architecture (Phase 16)
 
-**Framework Root:** [tests/fault_injection/framework/](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/tests/fault_injection/framework/)
+**Framework Root:** [tests/fault_injection/framework/](../../tests/fault_injection/framework)
 
 ## Controllers
 

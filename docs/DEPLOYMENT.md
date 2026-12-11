@@ -2,7 +2,7 @@
 
 ## 1. Environment Configuration
 
-Copy [.env.example](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/.env.example) to `.env`. Mandatory production variables validated by `backend/core/config.py`:
+Copy [.env.example](../.env.example) to `.env`. Mandatory production variables validated by `backend/core/config.py`:
 
 - `APP_ENV=production`
 - `DATABASE_URL=postgresql+asyncpg://<user>:<password>@postgres:5432/<db>` (and matching `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`)

@@ -125,7 +125,7 @@ SurgiSim-RT (evolved from SurgiSim-3D) is a research prototype designed for arch
 - **Frontend**: ESLint (`0 errors`), Vitest (`11/11`), Vite build (`693 modules`), Playwright E2E (`6/6 passed` against isolated FastAPI + `QNX_TEST_DOUBLE`), `npm audit --omit=dev` (`0` vulnerabilities).
 - **Fault Injection (`tests/fault_injection/scenarios`)**: `15/15 passed` (host + `QNX_TEST_DOUBLE`).
 - **C11 Native Subsystem (`qnx/`)**: CMake Debug & Release CTest (`4/5 passed, 1 skipped` on Windows host); native QNX SDP 8.0 (`qcc`) / QEMU `x86_64` execution is **BLOCKED** pending toolchain installation.
-- **Deployment & Submission**: `docker compose config -q` validated cleanly (live Docker build/up **BLOCKED** while Docker daemon is offline); full submission package in [submission/](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/submission/README_SUBMISSION.md) and release verification in [RELEASE_VERIFICATION.md](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/docs/release/RELEASE_VERIFICATION.md).
+- **Deployment & Submission**: `docker compose config -q` validated cleanly (live Docker build/up **BLOCKED** while Docker daemon is offline); full submission package in [submission/](submission/README_SUBMISSION.md) and release verification in [RELEASE_VERIFICATION.md](docs/release/RELEASE_VERIFICATION.md).
 
 ---
 

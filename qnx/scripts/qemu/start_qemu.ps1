@@ -7,6 +7,16 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+function Stop-ProcessTree {
+    param([int]$RootPid)
+    $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$RootPid" -ErrorAction SilentlyContinue
+    foreach ($c in $children) {
+        Stop-ProcessTree -RootPid ([int]$c.ProcessId)
+    }
+    Stop-Process -Id $RootPid -Force -ErrorAction SilentlyContinue
+}
+
 if (-not $ImageDir -or -not (Test-Path $ImageDir)) {
     Write-Error "QNX_QEMU_IMAGE_DIR is missing or does not exist."
     exit 1
@@ -38,5 +48,7 @@ for ($i = 0; $i -lt $WaitSeconds; $i++) {
     }
 }
 
-Write-Error "QEMU running (PID $($proc.Id)), but ${TargetHost}:${TargetPort} did not respond within ${WaitSeconds}s."
+Stop-ProcessTree -RootPid $proc.Id
+Remove-Item -Force -ErrorAction SilentlyContinue $pidFile
+Write-Error "QEMU did not respond within ${WaitSeconds}s; terminated launched process tree ($($proc.Id)) and cleaned PID file."
 exit 1

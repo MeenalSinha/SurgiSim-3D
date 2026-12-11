@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import Literal, Optional
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from db.url_config import build_postgres_url
 
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
@@ -39,6 +42,11 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = f"sqlite+aiosqlite:///{(_BACKEND_ROOT / 'surgisim_rt.db').as_posix()}"
+    postgres_host: Optional[str] = None
+    postgres_port: int = Field(default=5432, ge=1, le=65535)
+    postgres_db: Optional[str] = None
+    postgres_user: Optional[str] = None
+    postgres_password: Optional[SecretStr] = None
     sqlite_busy_timeout_ms: int = Field(default=5000, ge=100, le=60000)
 
     # QNX Bridge (Phase 9)
@@ -111,6 +119,18 @@ class Settings(BaseSettings):
                 raise ValueError(f"Mandatory configuration file missing for {attr}: {resolved}")
             setattr(self, attr, resolved)
 
+        if "database_url" not in self.model_fields_set and self.postgres_host and self.postgres_user and self.postgres_db:
+            pw = self.postgres_password.get_secret_value() if self.postgres_password else ""
+            if not pw:
+                raise ValueError("postgres_password is required when configuring PostgreSQL via POSTGRES_* fields")
+            self.database_url = build_postgres_url(
+                host=self.postgres_host,
+                port=self.postgres_port,
+                user=self.postgres_user,
+                password=pw,
+                db_name=self.postgres_db,
+            )
+
         if self.app_env in {"production", "staging"}:
             if self.jwt_secret is None or len(self.jwt_secret.get_secret_value()) < 32:
                 raise ValueError(
@@ -140,7 +160,9 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Return cached validated Settings instance."""
+    """Return cached validated Settings instance (ignores local .env when APP_ENV=test)."""
+    if os.environ.get("APP_ENV", "").strip().lower() == "test":
+        return Settings(_env_file=None)
     return Settings()
 
 

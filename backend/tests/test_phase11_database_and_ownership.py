@@ -185,3 +185,62 @@ class TestLegacyMigration:
                 assert summary.quarantined_records == 2
         finally:
             await mgr.dispose()
+
+
+def test_alembic_upgrade_in_production_without_app_secrets(tmp_path, monkeypatch):
+    """FINAL-P18-001 regression: alembic upgrade head must work in APP_ENV=production without JWT/QNX secrets."""
+    import os
+    import subprocess
+    import sys
+
+    db_file = tmp_path / "prod_mig_only.db"
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"JWT_SECRET", "QNX_IPC_HMAC_KEY", "QNX_EXPECTED_POLICY_SHA256", "BOOTSTRAP_ADMIN_PASSWORD"}
+    }
+    env["APP_ENV"] = "production"
+    env["DATABASE_URL"] = f"sqlite+aiosqlite:///{db_file.as_posix()}"
+
+    backend_dir = Path(__file__).resolve().parent.parent
+    proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=str(backend_dir),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"alembic upgrade failed: {proc.stderr}\n{proc.stdout}"
+    assert db_file.exists()
+
+
+def test_postgres_url_reserved_password_characters_percent_encoded():
+    """Verify POSTGRES_PASSWORD containing reserved URI characters is safely percent-encoded."""
+    from db.url_config import resolve_database_url
+    from core.config import Settings
+
+    env = {
+        "APP_ENV": "production",
+        "POSTGRES_HOST": "postgres",
+        "POSTGRES_PORT": "5432",
+        "POSTGRES_DB": "surgisim_rt",
+        "POSTGRES_USER": "surgi@user",
+        "POSTGRES_PASSWORD": "p@ss:w/ord%#1",
+    }
+    url = resolve_database_url(env=env)
+    assert url == "postgresql+asyncpg://surgi%40user:p%40ss%3Aw%2Ford%25%231@postgres:5432/surgisim_rt"
+
+    s = Settings(
+        _env_file=None,
+        app_env="production",
+        postgres_host="postgres",
+        postgres_port=5432,
+        postgres_db="surgisim_rt",
+        postgres_user="surgi@user",
+        postgres_password="p@ss:w/ord%#1",
+        jwt_secret="j" * 32,
+        qnx_ipc_hmac_key="h" * 32,
+        qnx_expected_policy_sha256="a" * 64,
+    )
+    assert s.database_url == url

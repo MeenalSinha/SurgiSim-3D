@@ -1,4 +1,4 @@
-"""Alembic async/sync environment for SurgiSim-RT."""
+"""Alembic async/sync environment for SurgiSim-RT (decoupled from application secrets)."""
 from __future__ import annotations
 
 import asyncio
@@ -9,9 +9,9 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from core.config import get_settings
 from db.base import Base
 import db.models  # noqa: F401  Ensure ORM metadata is populated
+from db.url_config import resolve_database_url
 
 config = context.config
 
@@ -22,10 +22,7 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    url = config.get_main_option("sqlalchemy.url")
-    if url:
-        return url
-    return get_settings().database_url
+    return resolve_database_url(configured_url=config.get_main_option("sqlalchemy.url"))
 
 
 def run_migrations_offline() -> None:

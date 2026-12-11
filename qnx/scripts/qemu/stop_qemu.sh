@@ -21,8 +21,9 @@ if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
     exit 0
 fi
 
-echo "Sending SIGTERM to QEMU PID $pid..."
-kill -TERM "$pid"
+echo "Stopping QEMU process tree rooted at PID $pid..."
+pkill -TERM -P "$pid" 2>/dev/null || true
+kill -TERM "$pid" 2>/dev/null || true
 for _ in $(seq 1 15); do
     if ! kill -0 "$pid" 2>/dev/null; then
         rm -f "$PID_FILE"
@@ -32,7 +33,8 @@ for _ in $(seq 1 15); do
     sleep 1
 done
 
-echo "WARNING: QEMU PID $pid did not exit on SIGTERM; sending SIGKILL..." >&2
-kill -KILL "$pid" || true
+echo "WARNING: QEMU PID $pid did not exit on SIGTERM; sending SIGKILL to process tree..." >&2
+pkill -KILL -P "$pid" 2>/dev/null || true
+kill -KILL "$pid" 2>/dev/null || true
 rm -f "$PID_FILE"
 echo "QEMU PID $pid terminated."

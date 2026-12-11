@@ -1,7 +1,7 @@
 # Benchmark Architecture (Phase 17)
 
-**Harness Root:** [benchmarks/](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/benchmarks/)  
-**Raw Results:** [benchmarks/results/host/](file:///c:/Users/Meenal%20Sinha/Downloads/SurgiSim-3D/benchmarks/results/host/)
+**Harness Root:** [benchmarks/](../../benchmarks)  
+**Raw Results:** [benchmarks/results/host/](../../benchmarks/results/host)
 
 | Component | File | Scope |
 |---|---|---|

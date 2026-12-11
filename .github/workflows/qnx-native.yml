@@ -17,12 +17,15 @@ jobs:
       - name: Validate QNX SDP 8.0 environment
         run: |
           test -n "${QNX_HOST:-}" && test -n "${QNX_TARGET:-}"
+          test -n "${QNX_QEMU_IMAGE_DIR:-}" && test -d "${QNX_QEMU_IMAGE_DIR}"
+          echo "QNX_QEMU_IMAGE_DIR=${QNX_QEMU_IMAGE_DIR}" >> "$GITHUB_ENV"
           command -v qcc
           command -v q++
           command -v mkqnximage
-      - name: Cross-compile QNX native binaries & tests
+          command -v qemu-system-x86_64
+      - name: Cross-compile QNX native binaries & tests using toolchain file
         run: |
-          cmake -S qnx -B qnx/build-qnx -DCMAKE_SYSTEM_NAME=QNX -DCMAKE_C_COMPILER=qcc
+          cmake -S qnx -B qnx/build-qnx -DCMAKE_TOOLCHAIN_FILE=qnx/toolchains/qnx_x86_64.cmake -DCMAKE_BUILD_TYPE=Release
           cmake --build qnx/build-qnx
       - name: Boot QEMU, run native tests & clean shutdown
         run: |
@@ -34,4 +37,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: qnx-native-logs
+          if-no-files-found: warn
           path: "${{ env.QNX_QEMU_IMAGE_DIR }}/surgisim_qemu.log"

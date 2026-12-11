@@ -7,21 +7,24 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   package-release:
-    name: Package Clean Release Archive & Checksums
+    name: Verify Version & Package Clean Release Artifact
     runs-on: ubuntu-24.04
     environment: release
     steps:
       - uses: actions/checkout@v4
-      - name: Create reproducible clean source archive
+      - name: Verify consistent release version metadata
+        run: |
+          python3 -c "import json, pathlib; assert json.loads(pathlib.Path('frontend/package.json').read_text())['version'] == '2.2.0'; assert 'version=\"2.2.0\"' in pathlib.Path('backend/main.py').read_text()"
+      - name: Create reproducible clean source archive & SHA-256 checksums
         run: |
           mkdir -p dist-release
           git archive --format=tar.gz --prefix="surgisim-rt-${GITHUB_REF_NAME}/" -o "dist-release/surgisim-rt-${GITHUB_REF_NAME}.tar.gz" HEAD
           (cd dist-release && sha256sum "surgisim-rt-${GITHUB_REF_NAME}.tar.gz" > SHA256SUMS.txt)
-      - name: Upload release artifacts
+      - name: Upload workflow release artifacts (does not publish GitHub Release automatically)
         uses: actions/upload-artifact@v4
         with:
           name: surgisim-rt-release
