@@ -1,0 +1,14 @@
+# SurgiSim-RT Documented Trivy Exceptions (v2.2.0)
+# Owner: SurgiSim-RT Release Engineering | Review Date: 2027-03-01
+# Reference: docs/release/DEPENDENCY_AUDIT.md
+
+# Mitigated backend JWT/ECDSA advisories (no upstream fix; Settings.jwt_algorithm enforces HS256-only)
+PYSEC-2026-4298
+PYSEC-2026-1325
+CVE-2024-33663
+CVE-2024-33664
+CVE-2024-23342
+
+# Dev-only test runner (vitest -> tinypool) advisories; excluded from production Nginx container image
+GHSA-5gmw-xhrv-c9v3
+GHSA-85c8-ppgw-ccpr
