@@ -1,14 +1,15 @@
 import React, { useState } from 'react'
+import { HelpCircle, ChevronDown } from 'lucide-react'
 
 function Step({ step }) {
   return (
     <div className="flex gap-2.5 mb-2.5">
-      <div className="flex-shrink-0 w-5 h-5 rounded-full bg-blue-700 text-white flex items-center justify-center font-mono text-xs">
+      <div className="flex-shrink-0 w-5 h-5 rounded-md bg-[#762D46] text-white flex items-center justify-center font-mono text-xs">
         {step.step}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-semibold text-slate-700">{step.label}</p>
-        <p className="text-xs text-slate-500 leading-relaxed">{step.detail}</p>
+        <p className="text-xs font-semibold text-[#25252B]">{step.label}</p>
+        <p className="text-xs text-[#74747D] leading-relaxed">{step.detail}</p>
       </div>
     </div>
   )
@@ -19,15 +20,11 @@ export default function ExplanationPanel({ result }) {
 
   if (!result?.explanation) {
     return (
-      <div className="p-4 flex flex-col items-center justify-center h-48 text-center">
-        <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mb-3">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <path d="M9 2C5.134 2 2 5.134 2 9s3.134 7 7 7 7-3.134 7-7-3.134-7-7-7z" stroke="#94a3b8" strokeWidth="1.5" />
-            <path d="M7 7.5C7 6.119 7.895 5 9 5s2 1.119 2 2.5c0 1-0.667 1.833-2 2.5V11" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round" />
-            <circle cx="9" cy="13" r="0.75" fill="#94a3b8" />
-          </svg>
+      <div className="p-6 flex flex-col items-center justify-center h-48 text-center">
+        <div className="w-10 h-10 rounded-lg bg-[#EDE6E9] flex items-center justify-center mb-3">
+          <HelpCircle className="w-5 h-5 text-[#762D46]" aria-hidden="true" />
         </div>
-        <p className="text-xs text-slate-400">AI reasoning will appear after a surgical action is performed.</p>
+        <p className="text-xs text-[#74747D]">AI reasoning will appear after a surgical action is performed.</p>
       </div>
     )
   }
@@ -36,34 +33,35 @@ export default function ExplanationPanel({ result }) {
 
   return (
     <div className="animate-slide-in">
-      {/* Primary explanation */}
-      <div className="p-3 border-b border-slate-100">
-        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">AI Reasoning</p>
-        <p className="text-xs text-slate-700 leading-relaxed">{expl.primary_explanation}</p>
+      <div className="p-3.5 border-b border-[#E8E5E3]">
+        <p className="text-[11px] font-semibold text-[#74747D] uppercase tracking-wider mb-1.5">Explanation Summary</p>
+        <p className="text-xs text-[#25252B] leading-relaxed">{expl.primary_explanation}</p>
       </div>
 
-      {/* Action summary */}
-      <div className="px-3 py-2 bg-slate-50 border-b border-slate-100">
-        <p className="text-xs font-mono text-slate-500">{expl.action_summary}</p>
+      <div className="px-3.5 py-2.5 bg-[#FAF9F7] border-b border-[#E8E5E3]">
+        <p className="text-xs font-mono text-[#762D46]">{expl.action_summary}</p>
       </div>
 
-      {/* Structure analysis */}
       {expl.structure_analysis?.length > 0 && (
-        <div className="p-3 border-b border-slate-100">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+        <div className="p-3.5 border-b border-[#E8E5E3]">
+          <p className="text-[11px] font-semibold text-[#74747D] uppercase tracking-wider mb-2">
             Structure Analysis
           </p>
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {expl.structure_analysis.map((s, i) => (
-              <div key={i} className="bg-slate-50 rounded p-2.5 border border-slate-200">
-                <p className="text-xs font-semibold text-slate-700 mb-0.5">{s.structure}</p>
-                <p className="text-xs text-slate-500 mb-1">{s.why_dangerous}</p>
+              <div key={i} className="bg-[#FAF9F7] rounded-lg p-2.5 border border-[#E8E5E3]">
+                <p className="text-xs font-semibold text-[#25252B] mb-0.5">{s.structure}</p>
+                <p className="text-xs text-[#74747D] mb-1">{s.why_dangerous}</p>
                 <div className="flex justify-between">
-                  <span className="text-xs font-mono text-slate-400">{s.distance}</span>
-                  <span className={`text-xs font-medium capitalize ${
-                    s.severity === 'critical' ? 'text-red-600' :
-                    s.severity === 'high' ? 'text-orange-600' : 'text-yellow-600'
-                  }`}>{s.severity}</span>
+                  <span className="text-[11px] font-mono text-[#74747D]">{s.distance}</span>
+                  <span
+                    className={`text-[11px] font-semibold capitalize ${
+                      s.severity === 'critical' ? 'text-[#C43D45]' :
+                      s.severity === 'high' ? 'text-[#C58A28]' : 'text-[#21845A]'
+                    }`}
+                  >
+                    {s.severity}
+                  </span>
                 </div>
               </div>
             ))}
@@ -71,59 +69,52 @@ export default function ExplanationPanel({ result }) {
         </div>
       )}
 
-      {/* Safer alternatives */}
       {expl.safer_alternatives?.length > 0 && (
-        <div className="p-3 border-b border-slate-100">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+        <div className="p-3.5 border-b border-[#E8E5E3]">
+          <p className="text-[11px] font-semibold text-[#74747D] uppercase tracking-wider mb-2">
             Safer Alternatives
           </p>
           <div className="space-y-1.5">
             {expl.safer_alternatives.map((alt, i) => (
               <div key={i} className="flex gap-2">
-                <div className="w-1.5 h-1.5 rounded-full bg-green-500 mt-1 flex-shrink-0" />
-                <p className="text-xs text-slate-600 leading-relaxed">{alt}</p>
+                <div className="w-1.5 h-1.5 rounded-full bg-[#21845A] mt-1.5 flex-shrink-0" />
+                <p className="text-xs text-[#25252B] leading-relaxed">{alt}</p>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Patient risk factors */}
       {expl.patient_risk_factors?.length > 0 && (
-        <div className="p-3 border-b border-slate-100">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+        <div className="p-3.5 border-b border-[#E8E5E3]">
+          <p className="text-[11px] font-semibold text-[#74747D] uppercase tracking-wider mb-2">
             Patient Risk Factors
           </p>
           <div className="space-y-1.5">
             {expl.patient_risk_factors.map((f, i) => (
               <div key={i} className="flex gap-2">
-                <div className="w-1.5 h-1.5 rounded-full bg-orange-400 mt-1 flex-shrink-0" />
-                <p className="text-xs text-slate-600 leading-relaxed">{f}</p>
+                <div className="w-1.5 h-1.5 rounded-full bg-[#C58A28] mt-1.5 flex-shrink-0" />
+                <p className="text-xs text-[#25252B] leading-relaxed">{f}</p>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Reasoning chain (collapsible) */}
       {expl.reasoning_chain?.length > 0 && (
-        <div className="p-3">
+        <div className="p-3.5">
           <button
-            onClick={() => setShowChain(c => !c)}
-            className="flex items-center justify-between w-full text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2"
+            type="button"
+            onClick={() => setShowChain((c) => !c)}
+            className="flex items-center justify-between w-full text-[11px] font-semibold text-[#74747D] hover:text-[#25252B] uppercase tracking-wider mb-2"
           >
             <span>Agent Reasoning Chain</span>
-            <svg
-              width="12" height="12" viewBox="0 0 12 12" fill="none"
-              className={`transition-transform ${showChain ? 'rotate-180' : ''}`}
-            >
-              <path d="M2 4l4 4 4-4" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showChain ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {showChain && (
-            <div className="animate-fade-in">
-              {expl.reasoning_chain.map((step, i) => (
-                <Step key={i} step={step} />
+            <div className="pt-1">
+              {expl.reasoning_chain.map((step) => (
+                <Step key={step.step} step={step} />
               ))}
             </div>
           )}

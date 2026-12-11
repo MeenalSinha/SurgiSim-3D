@@ -47,19 +47,19 @@ export default function SessionManager({
   }
 
   return (
-    <div className="p-4 max-w-4xl mx-auto space-y-6">
-      <div className="bg-white border border-slate-200 rounded-lg p-4">
-        <h2 className="text-sm font-bold text-slate-800 mb-3">Simulation Sessions &amp; Synthetic Organs</h2>
+    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6">
+      <div className="bg-white border border-[#E8E5E3] rounded-xl p-5 shadow-sm">
+        <h2 className="text-sm font-bold text-[#25252B] mb-3">Simulation Sessions &amp; Synthetic Organs</h2>
         {(err || organsError) && (
-          <div role="alert" className="mb-3 p-2 bg-red-50 border border-red-200 text-xs text-red-700 rounded">
+          <div role="alert" className="mb-3 p-2.5 bg-[#C43D45]/10 border border-[#C43D45]/30 text-xs text-[#C43D45] rounded-lg">
             {err || organsError}
           </div>
         )}
 
         {canCreate && (
-          <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4 pb-4 border-b border-slate-100">
+          <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4 pb-4 border-b border-[#E8E5E3]">
             <div>
-              <label htmlFor="new-session-id" className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="new-session-id" className="block text-xs font-medium text-[#74747D] mb-1">
                 New Session ID
               </label>
               <input
@@ -68,11 +68,11 @@ export default function SessionManager({
                 value={newId}
                 onChange={(e) => setNewId(e.target.value)}
                 placeholder="e.g. LIVER-CASE-01"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded"
+                className="w-full px-2.5 py-1.5 text-xs text-[#25252B] border border-[#E8E5E3] rounded-lg focus:border-[#762D46] focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="organ-select" className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="organ-select" className="block text-xs font-medium text-[#74747D] mb-1">
                 Synthetic Organ
               </label>
               <select
@@ -80,7 +80,7 @@ export default function SessionManager({
                 value={selectedOrgan}
                 onChange={(e) => setSelectedOrgan(e.target.value)}
                 disabled={!hasOrgans || loading}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white disabled:bg-slate-100"
+                className="w-full px-2.5 py-1.5 text-xs text-[#25252B] border border-[#E8E5E3] rounded-lg bg-white disabled:bg-[#F6F5F3]"
               >
                 {!hasOrgans ? (
                   <option value="">Organ catalog unavailable</option>
@@ -111,7 +111,7 @@ export default function SessionManager({
               <button
                 type="submit"
                 disabled={loading || !hasOrgans}
-                className="w-full py-1.5 px-3 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded disabled:opacity-50"
+                className="w-full py-1.5 px-3 text-xs font-semibold text-white bg-[#762D46] hover:bg-[#5E2236] rounded-lg disabled:opacity-50 transition-colors"
               >
                 Create Session
               </button>
@@ -132,12 +132,12 @@ export default function SessionManager({
                     {s.organ}
                   </span>
                   {s.session_id === activeSessionId && (
-                    <span className="text-xs px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded font-medium">
+                    <span className="text-xs px-1.5 py-0.5 bg-[#EDE6E9] text-[#762D46] rounded font-medium">
                       Active
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400 font-mono mt-0.5">
+                <p className="text-xs text-[#74747D] font-mono mt-0.5">
                   Actions: {s.action_counter} · Violations: {s.compliance_violations}
                 </p>
               </div>
@@ -146,7 +146,7 @@ export default function SessionManager({
                   type="button"
                   onClick={() => onSelectSession(s.session_id)}
                   disabled={loading}
-                  className="px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200"
+                  className="px-2.5 py-1 text-xs font-medium text-[#762D46] bg-[#EDE6E9]/70 hover:bg-[#EDE6E9] rounded-md border border-[#E8E5E3] transition-colors"
                 >
                   Open
                 </button>
@@ -155,7 +155,7 @@ export default function SessionManager({
                     type="button"
                     onClick={() => onDeleteSession(s.session_id)}
                     disabled={loading}
-                    className="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded border border-red-200"
+                    className="px-2.5 py-1 text-xs font-medium text-[#C43D45] bg-[#C43D45]/10 hover:bg-[#C43D45]/15 rounded-md border border-[#C43D45]/25 transition-colors"
                   >
                     Delete
                   </button>

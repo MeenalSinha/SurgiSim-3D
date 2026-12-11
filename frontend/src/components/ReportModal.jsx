@@ -2,14 +2,14 @@ import React, { useEffect } from 'react'
 
 function StatCard({ label, value, variant }) {
   const bg =
-    variant === 'danger'  ? 'bg-red-50 border-red-200' :
-    variant === 'warning' ? 'bg-orange-50 border-orange-200' :
-    variant === 'success' ? 'bg-green-50 border-green-200' :
-                            'bg-slate-50 border-slate-200'
+    variant === 'danger'  ? 'bg-[#C43D45]/10 border-[#C43D45]/30' :
+    variant === 'warning' ? 'bg-[#C58A28]/10 border-[#C58A28]/30' :
+    variant === 'success' ? 'bg-[#21845A]/10 border-[#21845A]/30' :
+                            'bg-[#FAF9F7] border-[#E8E5E3]'
   return (
     <div className={`rounded-lg border p-3 ${bg}`}>
-      <p className="text-xs text-slate-500 mb-1">{label}</p>
-      <p className="text-2xl font-bold font-mono text-slate-800">{value ?? '—'}</p>
+      <p className="text-xs text-[#74747D] mb-1">{label}</p>
+      <p className="text-2xl font-bold font-mono text-[#25252B]">{value ?? '—'}</p>
     </div>
   )
 }

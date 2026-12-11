@@ -377,8 +377,8 @@ export default function App() {
             <AgentPipeline active={pipelineActive} lastResult={lastResult} />
           </div>
 
-          <div className="w-full lg:w-80 flex-shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col min-h-[280px] lg:min-h-0">
-            <div className="flex border-b border-slate-200 flex-shrink-0 bg-slate-50">
+          <div className="w-full lg:w-80 flex-shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-[#E8E5E3] flex flex-col min-h-[280px] lg:min-h-0">
+            <div className="flex border-b border-[#E8E5E3] flex-shrink-0 bg-[#FAF9F7]">
               {[
                 { id: 'risk', label: 'Risk' },
                 { id: 'compliance', label: 'Compliance' },
@@ -391,8 +391,8 @@ export default function App() {
                   onClick={() => setActiveTab(t.id)}
                   className={`flex-1 py-2.5 text-xs font-medium transition-colors border-b-2 ${
                     activeTab === t.id
-                      ? 'border-blue-600 text-blue-700 bg-white'
-                      : 'border-transparent text-slate-500 hover:text-slate-700'
+                      ? 'border-[#762D46] text-[#762D46] bg-white font-semibold'
+                      : 'border-transparent text-[#74747D] hover:text-[#25252B]'
                   }`}
                 >
                   {t.label}

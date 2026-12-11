@@ -1,4 +1,5 @@
 import React from 'react'
+import { ShieldCheck, ShieldAlert, AlertTriangle, PowerOff } from 'lucide-react'
 
 export default function QnxSafetyBanner({ healthData, lastResult }) {
   const qnx = healthData?.qnx_bridge || {}
@@ -20,39 +21,39 @@ export default function QnxSafetyBanner({ healthData, lastResult }) {
   const isDisabled = !qnxEnabled || rawSupHealth === 'DISABLED_BY_CONFIG'
 
   let stateCode = 'HEALTHY'
-  let bannerStyle = 'bg-emerald-50 border-emerald-200 text-emerald-900'
-  let dotStyle = 'bg-emerald-600'
+  let bannerStyle = 'bg-[#21845A]/10 border-[#21845A]/30 text-[#16593D]'
+  let StatusIcon = ShieldCheck
   let headline = 'QNX SAFETY SUPERVISOR CONNECTED — DETERMINISTIC SUPERVISION ACTIVE.'
   let role = 'status'
 
   if (isFailClosed || isFaultLatched || isOffline) {
     stateCode = isFaultLatched ? 'FAULT_LATCHED' : isFailClosed ? 'FAIL_CLOSED' : 'UNAVAILABLE'
-    bannerStyle = 'bg-red-50 border-red-300 text-red-900'
-    dotStyle = 'bg-red-600'
+    bannerStyle = 'bg-[#C43D45]/10 border-[#C43D45]/35 text-[#8E242B]'
+    StatusIcon = ShieldAlert
     headline = isFaultLatched
       ? 'QNX WATCHDOG FAULT LATCHED — SIMULATED ACTIONS INHIBITED.'
       : 'QNX SAFETY SUPERVISION UNAVAILABLE — SIMULATED ACTIONS CANNOT BE APPROVED.'
     role = 'alert'
   } else if (isBlocked) {
     stateCode = 'BLOCK'
-    bannerStyle = 'bg-red-50 border-red-300 text-red-900'
-    dotStyle = 'bg-red-600'
+    bannerStyle = 'bg-[#C43D45]/10 border-[#C43D45]/35 text-[#8E242B]'
+    StatusIcon = ShieldAlert
     headline = 'SIMULATED ACTION BLOCKED BY THE QNX SAFETY SUPERVISOR.'
     role = 'alert'
   } else if (isFlagged) {
     stateCode = 'FLAG'
-    bannerStyle = 'bg-amber-50 border-amber-300 text-amber-900'
-    dotStyle = 'bg-amber-500'
+    bannerStyle = 'bg-[#C58A28]/10 border-[#C58A28]/35 text-[#7F5612]'
+    StatusIcon = AlertTriangle
     headline = 'SIMULATED ACTION FLAGGED FOR CAUTION BY SAFETY SUPERVISION.'
   } else if (isDisabled) {
     stateCode = 'DISABLED_BY_CONFIG'
-    bannerStyle = 'bg-slate-100 border-slate-300 text-slate-800'
-    dotStyle = 'bg-slate-500'
+    bannerStyle = 'bg-[#E8E5E3]/70 border-[#D5D1CE] text-[#25252B]'
+    StatusIcon = PowerOff
     headline = 'QNX SAFETY BRIDGE DISABLED BY CONFIGURATION — DETERMINISTIC QNX SUPERVISION INACTIVE.'
   } else if (isDegraded) {
     stateCode = 'DEGRADED'
-    bannerStyle = 'bg-amber-50 border-amber-300 text-amber-900'
-    dotStyle = 'bg-amber-500'
+    bannerStyle = 'bg-[#C58A28]/10 border-[#C58A28]/35 text-[#7F5612]'
+    StatusIcon = AlertTriangle
     headline = 'QNX SAFETY SUPERVISOR DEGRADED — SUPERVISION CAPACITY REDUCED.'
   }
 
@@ -70,14 +71,15 @@ export default function QnxSafetyBanner({ healthData, lastResult }) {
       className={`px-4 py-2 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${bannerStyle}`}
     >
       <div className="flex items-center gap-2 min-w-0">
-        <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${dotStyle}`} />
-        <span className="font-bold tracking-tight">{headline}</span>
+        <StatusIcon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+        <span className="font-semibold tracking-tight">{headline}</span>
         <span className="font-mono opacity-80 truncate">({reasonDetail})</span>
       </div>
 
-      <div className="flex items-center gap-3 font-mono text-xs flex-shrink-0">
+      <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] flex-shrink-0">
         <span>Supervisor: {rawSupHealth}</span>
         {qnx.policy_version && <span>Policy: v{qnx.policy_version}</span>}
+        {qnx.policy_sha256 && <span title={qnx.policy_sha256}>SHA: {qnx.policy_sha256.slice(0, 8)}</span>}
         {arb?.qnx_telemetry?.processing_duration_ns != null && (
           <span>Latency: {(arb.qnx_telemetry.processing_duration_ns / 1000).toFixed(1)} µs</span>
         )}

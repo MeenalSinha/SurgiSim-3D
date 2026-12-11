@@ -6,7 +6,7 @@ test.describe('Browser Workflow B & F — Session Management and Isolation', () 
     await page.getByLabel(/username/i).fill('admin')
     await page.getByLabel(/^password$/i).fill('E2eAdminPassword!2026')
     await page.getByRole('button', { name: /sign in/i }).click()
-    await expect(page.getByText('SurgiSim-RT')).toBeVisible()
+    await expect(page.getByTestId('qnx-safety-banner')).toBeVisible()
 
     await page.getByRole('button', { name: /^sessions$/i }).click()
     await expect(page.getByLabel(/synthetic organ/i)).toContainText('Liver (2 zones)')

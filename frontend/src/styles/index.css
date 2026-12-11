@@ -9,16 +9,31 @@
 }
 
 :root {
-  --color-bg:       #f8fafc;
-  --color-surface:  #ffffff;
-  --color-border:   #e2e8f0;
-  --color-text:     #0f172a;
-  --color-muted:    #64748b;
-  --color-accent:   #1d4ed8;
-  --color-safe:     #16a34a;
-  --color-moderate: #d97706;
-  --color-high:     #dc2626;
-  --color-critical: #7c2d12;
+  /* SurgiSim-RT Medical-Engineering Design Tokens */
+  --bg-primary:       #F6F5F3;
+  --bg-card:          #FFFFFF;
+  --bg-subtle:        #FAF9F7;
+  --accent-primary:   #762D46;
+  --accent-hover:     #5E2236;
+  --accent-secondary: #EDE6E9;
+  --text-primary:     #25252B;
+  --text-secondary:   #74747D;
+  --border-subtle:    #E8E5E3;
+  --status-success:   #21845A;
+  --status-warning:   #C58A28;
+  --status-critical:  #C43D45;
+
+  /* Compatibility aliases */
+  --color-bg:         var(--bg-primary);
+  --color-surface:    var(--bg-card);
+  --color-border:     var(--border-subtle);
+  --color-text:       var(--text-primary);
+  --color-muted:      var(--text-secondary);
+  --color-accent:     var(--accent-primary);
+  --color-safe:       var(--status-success);
+  --color-moderate:   var(--status-warning);
+  --color-high:       var(--status-critical);
+  --color-critical:   #8C212A;
 }
 
 html, body, #root {
@@ -28,24 +43,62 @@ html, body, #root {
 }
 
 body {
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Inter', 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Scrollbar */
-::-webkit-scrollbar       { width: 4px; height: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+/* Focus & Accessibility */
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
 
-/* Animations */
+/* Scrollbar */
+::-webkit-scrollbar       { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #D5D1CE; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #ABA6A2; }
+
+/* Standardized Workstation Surface Classes */
+.srt-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.625rem;
+  box-shadow: 0 1px 2px rgba(37, 37, 43, 0.04);
+}
+
+.srt-btn-primary {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+.srt-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.srt-btn-secondary {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.srt-btn-secondary:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: #D5D1CE;
+}
+
+/* Subtle Animations */
 @keyframes slide-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
@@ -54,12 +107,13 @@ body {
   to   { opacity: 1; }
 }
 
-@keyframes pulse-ring {
-  0%   { box-shadow: 0 0 0 0 rgba(220,38,38,0.4); }
-  70%  { box-shadow: 0 0 0 6px rgba(220,38,38,0); }
-  100% { box-shadow: 0 0 0 0 rgba(220,38,38,0); }
-}
+.animate-slide-in { animation: slide-in 0.18s ease-out forwards; }
+.animate-fade-in  { animation: fade-in  0.2s ease-out forwards; }
 
-.animate-slide-in { animation: slide-in 0.22s ease-out forwards; }
-.animate-fade-in  { animation: fade-in  0.25s ease-out forwards; }
-.pulse-danger     { animation: pulse-ring 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

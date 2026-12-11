@@ -1,11 +1,11 @@
 import React from 'react'
+import { Gauge } from 'lucide-react'
 
 function RiskGauge({ score }) {
   const pct = Math.round((score || 0) * 100)
   const color =
-    pct >= 75 ? '#dc2626' :
-    pct >= 50 ? '#d97706' :
-    pct >= 20 ? '#f59e0b' : '#16a34a'
+    pct >= 75 ? '#C43D45' :
+    pct >= 40 ? '#C58A28' : '#21845A'
   const R = 36
   const circumference = 2 * Math.PI * R
   const filled = (pct / 100) * circumference
@@ -13,22 +13,24 @@ function RiskGauge({ score }) {
   return (
     <div className="flex flex-col items-center py-3">
       <div className="relative w-24 h-24">
-        <svg width="96" height="96" viewBox="0 0 96 96">
-          <circle cx="48" cy="48" r={R} fill="none" stroke="#e2e8f0" strokeWidth="7" />
+        <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true">
+          <circle cx="48" cy="48" r={R} fill="none" stroke="#E8E5E3" strokeWidth="7" />
           <circle
-            cx="48" cy="48" r={R}
+            cx="48"
+            cy="48"
+            r={R}
             fill="none"
             stroke={color}
             strokeWidth="7"
             strokeLinecap="round"
             strokeDasharray={`${filled} ${circumference}`}
             transform="rotate(-90 48 48)"
-            style={{ transition: 'stroke-dasharray 0.5s ease, stroke 0.3s ease' }}
+            style={{ transition: 'stroke-dasharray 0.35s ease, stroke 0.25s ease' }}
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xl font-bold text-slate-800 font-mono leading-tight">{pct}%</span>
-          <span className="text-xs text-slate-400 leading-tight">risk</span>
+          <span className="text-xl font-bold text-[#25252B] font-mono leading-tight">{pct}%</span>
+          <span className="text-[11px] text-[#74747D] leading-tight">risk</span>
         </div>
       </div>
     </div>
@@ -38,42 +40,37 @@ function RiskGauge({ score }) {
 function ComponentBar({ label, value }) {
   const pct = Math.round((value || 0) * 100)
   const fill =
-    pct >= 75 ? 'bg-red-500'    :
-    pct >= 50 ? 'bg-orange-500' :
-    pct >= 20 ? 'bg-yellow-500' : 'bg-green-500'
+    pct >= 75 ? 'bg-[#C43D45]' :
+    pct >= 40 ? 'bg-[#C58A28]' : 'bg-[#21845A]'
   return (
     <div className="mb-2.5">
       <div className="flex justify-between mb-1">
-        <span className="text-xs text-slate-500">{label}</span>
-        <span className="text-xs font-mono text-slate-700">{pct}%</span>
+        <span className="text-xs text-[#74747D]">{label}</span>
+        <span className="text-xs font-mono font-medium text-[#25252B]">{pct}%</span>
       </div>
-      <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-        <div className={`h-full rounded-full transition-all duration-500 ${fill}`} style={{ width: `${pct}%` }} />
+      <div className="h-1.5 bg-[#F6F5F3] rounded-full overflow-hidden border border-[#E8E5E3]">
+        <div className={`h-full rounded-full transition-all duration-300 ${fill}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   )
 }
 
 const LEVEL_BADGE = {
-  safe:     'bg-green-100 text-green-800 border-green-300',
-  moderate: 'bg-yellow-100 text-yellow-800 border-yellow-300',
-  high:     'bg-red-100 text-red-800 border-red-300',
-  critical: 'bg-red-200 text-red-900 border-red-400',
+  safe:     'bg-[#21845A]/10 text-[#21845A] border-[#21845A]/30',
+  moderate: 'bg-[#C58A28]/10 text-[#8B5E14] border-[#C58A28]/35',
+  high:     'bg-[#C43D45]/10 text-[#C43D45] border-[#C43D45]/35',
+  critical: 'bg-[#C43D45]/15 text-[#8C212A] border-[#C43D45]/50',
 }
 
 export default function RiskPanel({ result }) {
   if (!result) {
     return (
-      <div className="p-4 flex flex-col items-center justify-center min-h-48 text-center">
-        <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mb-3">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <circle cx="9" cy="9" r="7" stroke="#94a3b8" strokeWidth="1.5"/>
-            <path d="M9 6v3.5" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round"/>
-            <circle cx="9" cy="13" r="0.75" fill="#94a3b8"/>
-          </svg>
+      <div className="p-6 flex flex-col items-center justify-center min-h-48 text-center">
+        <div className="w-10 h-10 rounded-lg bg-[#EDE6E9] flex items-center justify-center mb-3">
+          <Gauge className="w-5 h-5 text-[#762D46]" aria-hidden="true" />
         </div>
-        <p className="text-xs text-slate-400 leading-relaxed max-w-40">
-          Click on the organ model to simulate a surgical incision and view risk analysis.
+        <p className="text-xs text-[#74747D] leading-relaxed max-w-52">
+          Click on the organ model or enter coordinates to simulate a surgical incision and view risk analysis.
         </p>
       </div>
     )
@@ -81,80 +78,52 @@ export default function RiskPanel({ result }) {
 
   const badge = LEVEL_BADGE[result.risk_level] || LEVEL_BADGE.moderate
   const cr = result.component_risks || {}
+  const structures = result.affected_structures || []
 
   return (
     <div className="animate-slide-in">
       {/* Gauge + level */}
-      <div className="border-b border-slate-100">
+      <div className="border-b border-[#E8E5E3] bg-[#FAF9F7]">
         <RiskGauge score={result.risk_score} />
-        <div className="flex justify-center pb-3">
-          <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badge}`}>
+        <div className="flex justify-center pb-3.5">
+          <span className={`px-2.5 py-0.5 rounded-md text-xs font-semibold border ${badge}`}>
             {(result.risk_level || 'unknown').toUpperCase()}
           </span>
         </div>
       </div>
 
       {/* Component risks */}
-      <div className="p-3 border-b border-slate-100">
-        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2.5">Component Risks</p>
-        <ComponentBar label="Bleeding Risk"        value={cr.bleeding_risk} />
-        <ComponentBar label="Nerve Damage Risk"    value={cr.nerve_damage_risk} />
-        <ComponentBar label="Complication Risk"    value={cr.complication_probability} />
+      <div className="p-3.5 border-b border-[#E8E5E3]">
+        <p className="text-[11px] font-semibold text-[#74747D] uppercase tracking-wider mb-2.5">Component Risks</p>
+        <ComponentBar label="Bleeding Risk" value={cr.bleeding_risk} />
+        <ComponentBar label="Tissue Damage" value={cr.tissue_damage_risk} />
+        <ComponentBar label="Critical Proximity" value={cr.organ_criticality_risk ?? cr.criticality_risk} />
       </div>
 
       {/* Affected structures */}
-      {result.affected_structures?.length > 0 && (
-        <div className="p-3">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-            Affected Structures ({result.affected_structures.length})
-          </p>
+      <div className="p-3.5">
+        <p className="text-[11px] font-semibold text-[#74747D] uppercase tracking-wider mb-2">
+          Affected Structures ({structures.length})
+        </p>
+        {structures.length === 0 ? (
+          <p className="text-xs text-[#74747D]">No critical structures in immediate proximity.</p>
+        ) : (
           <div className="space-y-2">
-            {result.affected_structures.slice(0, 5).map((s, i) => (
-              <div
-                key={`${s.id}-${i}`}
-                className={`rounded p-2 border ${
-                  s.inside_zone
-                    ? 'bg-red-50 border-red-200'
-                    : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-xs font-medium text-slate-700">{s.name}</span>
-                  {s.inside_zone && (
-                    <span className="text-xs font-mono text-red-600 font-semibold">INSIDE ZONE</span>
-                  )}
+            {structures.map((s, i) => (
+              <div key={i} className="bg-[#FAF9F7] border border-[#E8E5E3] rounded-lg p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#25252B]">{s.name || s.id}</span>
+                  <span className="text-[11px] font-mono text-[#762D46] capitalize">{s.criticality}</span>
                 </div>
-                <div className="flex justify-between mb-1">
-                  <span className="text-xs text-slate-400 capitalize">
-                    {(s.type || '').replace(/_/g, ' ')}
-                  </span>
-                  <span className="text-xs font-mono text-slate-500">
-                    d = {typeof s.distance === 'number' ? s.distance.toFixed(3) : '—'}
-                  </span>
-                </div>
-                <div className="h-1 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      s.criticality === 'critical' ? 'bg-red-500' :
-                      s.criticality === 'high'     ? 'bg-orange-500' : 'bg-yellow-500'
-                    }`}
-                    style={{ width: `${(s.risk_contribution || 0) * 100}%` }}
-                  />
-                </div>
+                {typeof s.distance === 'number' && (
+                  <p className="text-[11px] font-mono text-[#74747D] mt-0.5">
+                    Distance: {s.distance.toFixed(3)} · Radius: {s.radius}
+                  </p>
+                )}
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Footer */}
-      <div className="px-3 py-2 border-t border-slate-100 bg-slate-50">
-        <p className="text-xs font-mono text-slate-400">
-          Action #{result.action_number}&nbsp;
-          ({result.action?.x?.toFixed(3) ?? '—'},&nbsp;
-          {result.action?.y?.toFixed(3) ?? '—'},&nbsp;
-          {result.action?.z?.toFixed(3) ?? '—'})
-        </p>
+        )}
       </div>
     </div>
   )
